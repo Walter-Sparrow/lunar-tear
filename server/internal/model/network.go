@@ -1,0 +1,27 @@
+package model
+
+type ScreenTransitionType int32
+
+const (
+	ScreenTransitionTypeSuccess         ScreenTransitionType = 0
+	ScreenTransitionTypeStay            ScreenTransitionType = 1
+	ScreenTransitionTypeFunctionTop     ScreenTransitionType = 2
+	ScreenTransitionTypeTitle           ScreenTransitionType = 3
+	ScreenTransitionTypeStayAndUserAuth ScreenTransitionType = 4
+	ScreenTransitionTypeNone            ScreenTransitionType = 5
+	ScreenTransitionTypeFatalRetry      ScreenTransitionType = 8
+	ScreenTransitionTypeFatalNoRetry    ScreenTransitionType = 9
+)
+
+type NetworkMessageCode int32
+
+const (
+	NetworkMessageCodeFriendRequestAlreadySent NetworkMessageCode = 204001
+	NetworkMessageCodeFriendLimitReached       NetworkMessageCode = 204002
+	NetworkMessageCodeAlreadyFriends           NetworkMessageCode = 204003
+	NetworkMessageCodeFriendNotFound           NetworkMessageCode = 204004
+	NetworkMessageCodeCheerAlreadySent         NetworkMessageCode = 204005
+	NetworkMessageCodeFriendRequestNotFound    NetworkMessageCode = 204006
+	NetworkMessageCodeCheerAlreadyReceived     NetworkMessageCode = 204007
+	NetworkMessageCodeFriendRequestBoxFull     NetworkMessageCode = 204008
+)

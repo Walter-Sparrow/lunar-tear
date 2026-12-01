@@ -14,7 +14,10 @@ type Clock func() time.Time
 type UserRepository interface {
 	CreateUser(uuid string, platform model.ClientPlatform) (int64, error)
 	GetUserByUUID(uuid string) (int64, error)
+	GetUserByPlayerId(playerId int64) (int64, error)
+	GetPlayerIds(userIds []int64) (map[int64]int64, error)
 	LoadUser(userId int64) (UserState, error)
+	LoadUserCards(userIds []int64) (map[int64]UserCard, error)
 	UpdateUser(userId int64, mutate func(*UserState)) (UserState, error)
 	DefaultUserId() (int64, error)
 	SetFacebookId(userId int64, facebookId int64) error
@@ -22,6 +25,15 @@ type UserRepository interface {
 	GetFacebookId(userId int64) (int64, error)
 	ClearFacebookId(userId int64) error
 	UpdateUUID(userId int64, newUuid string) error
+}
+
+type UserCard struct {
+	PlayerId          int64
+	Name              string
+	LastLoginDatetime int64
+	MaxDeckPower      int32
+	FavoriteCostumeId int32
+	Level             int32
 }
 
 type SessionRepository interface {

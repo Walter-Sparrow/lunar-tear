@@ -33,6 +33,11 @@ type GameConfig struct {
 
 	CostumeLotteryEffectUnlockSlotConsumeGold int32
 	CostumeLotteryEffectDrawSlotConsumeGold   int32
+
+	UserFriendMaxNumber               int32
+	UserFriendReceiveRequestMaxNumber int32
+	UserFriendSendCheerMaxNumber      int32
+	UserFriendReceiveCheerMaxNumber   int32
 }
 
 func LoadGameConfig() (*GameConfig, error) {
@@ -73,6 +78,11 @@ func LoadGameConfig() (*GameConfig, error) {
 
 	cfg.CostumeLotteryEffectUnlockSlotConsumeGold = parseInt32(kv, "COSTUME_LOTTERY_EFFECT_UNLOCK_SLOT_CONSUME_GOLD")
 	cfg.CostumeLotteryEffectDrawSlotConsumeGold = parseInt32(kv, "COSTUME_LOTTERY_EFFECT_DRAW_SLOT_CONSUME_GOLD")
+
+	cfg.UserFriendMaxNumber = parseInt32(kv, "USER_FRIEND_MAX_NUMBER")
+	cfg.UserFriendReceiveRequestMaxNumber = parseInt32(kv, "USER_FRIEND_RECEIVE_REQUEST_MAX_NUMBER")
+	cfg.UserFriendSendCheerMaxNumber = parseInt32(kv, "USER_FRIEND_SEND_CHEER_MAX_NUMBER")
+	cfg.UserFriendReceiveCheerMaxNumber = parseInt32(kv, "USER_FRIEND_RECEIVE_CHEER_MAX_NUMBER")
 
 	return cfg, nil
 }

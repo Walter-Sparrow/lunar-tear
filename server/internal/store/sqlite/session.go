@@ -8,8 +8,7 @@ import (
 )
 
 func (s *SQLiteStore) CreateSession(uuid string, ttl time.Duration) (store.SessionState, error) {
-	var userId int64
-	err := s.db.QueryRow(`SELECT user_id FROM users WHERE uuid = ?`, uuid).Scan(&userId)
+	userId, err := s.GetUserByUUID(uuid)
 	if err != nil {
 		return store.SessionState{}, store.ErrNotFound
 	}

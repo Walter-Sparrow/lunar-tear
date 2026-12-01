@@ -9,52 +9,54 @@ import (
 )
 
 func (s *SQLiteStore) CreateUser(uuid string, platform model.ClientPlatform) (int64, error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return 0, fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
+	return inTxResult(s.db, func(tx *sql.Tx) (int64, error) {
+		nowMillis := s.clock().UnixMilli()
 
-	nowMillis := s.clock().UnixMilli()
+		res, err := tx.Exec(`INSERT INTO users (uuid, player_id, os_type, platform_type, user_restriction_type,
+			register_datetime, game_start_datetime, latest_version, birth_year, birth_month,
+			backup_token, charge_money_this_month) VALUES (?, 0, ?, ?, 0, ?, ?, 0, 2000, 1, 'mock-backup-token', 0)`,
+			uuid, platform.OsType, platform.PlatformType, nowMillis, nowMillis)
+		if err != nil {
+			return 0, fmt.Errorf("insert user: %w", err)
+		}
+		userId, err := res.LastInsertId()
+		if err != nil {
+			return 0, fmt.Errorf("last insert id: %w", err)
+		}
 
-	res, err := tx.Exec(`INSERT INTO users (uuid, player_id, os_type, platform_type, user_restriction_type,
-		register_datetime, game_start_datetime, latest_version, birth_year, birth_month,
-		backup_token, charge_money_this_month) VALUES (?, 0, ?, ?, 0, ?, ?, 0, 2000, 1, 'mock-backup-token', 0)`,
-		uuid, platform.OsType, platform.PlatformType, nowMillis, nowMillis)
-	if err != nil {
-		return 0, fmt.Errorf("insert user: %w", err)
-	}
-	userId, err := res.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("last insert id: %w", err)
-	}
+		if _, err := tx.Exec(`UPDATE users SET player_id = ? WHERE user_id = ?`, userId, userId); err != nil {
+			return 0, fmt.Errorf("update player_id: %w", err)
+		}
 
-	// player_id = user_id
-	if _, err := tx.Exec(`UPDATE users SET player_id = ? WHERE user_id = ?`, userId, userId); err != nil {
-		return 0, fmt.Errorf("update player_id: %w", err)
-	}
+		user := store.SeedUserState(userId, uuid, nowMillis, platform)
+		if err := writeUserState(tx, userId, user); err != nil {
+			return 0, fmt.Errorf("write seed state: %w", err)
+		}
 
-	user := store.SeedUserState(userId, uuid, nowMillis, platform)
-	if err := writeUserState(tx, userId, user); err != nil {
-		return 0, fmt.Errorf("write seed state: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit: %w", err)
-	}
-	return userId, nil
+		return userId, nil
+	})
 }
 
 func (s *SQLiteStore) GetUserByUUID(uuid string) (int64, error) {
-	var userId int64
-	err := s.db.QueryRow(`SELECT user_id FROM users WHERE uuid = ?`, uuid).Scan(&userId)
-	if err == sql.ErrNoRows {
-		return 0, store.ErrNotFound
+	return queryUserId(s.db, `SELECT user_id FROM users WHERE uuid = ?`, uuid)
+}
+
+func (s *SQLiteStore) GetUserByPlayerId(playerId int64) (int64, error) {
+	return queryUserId(s.db, `SELECT user_id FROM users WHERE player_id = ?`, playerId)
+}
+
+func (s *SQLiteStore) GetPlayerIds(userIds []int64) (map[int64]int64, error) {
+	if len(userIds) == 0 {
+		return map[int64]int64{}, nil
 	}
+
+	in, args := inClause(userIds)
+	playerIds, err := queryByUserId[int64](s.db, `SELECT user_id, player_id FROM users WHERE user_id IN (`+in+`)`, args...)
 	if err != nil {
-		return 0, fmt.Errorf("query user: %w", err)
+		return nil, fmt.Errorf("query player ids: %w", err)
 	}
-	return userId, nil
+
+	return playerIds, nil
 }
 
 func (s *SQLiteStore) DefaultUserId() (int64, error) {
@@ -69,13 +71,21 @@ func (s *SQLiteStore) DefaultUserId() (int64, error) {
 // ImportUser replaces all data for u.UserId in the database with the
 // contents of u.  Any pre-existing rows for that user are deleted first.
 func (s *SQLiteStore) ImportUser(u *store.UserState) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
+	return inTx(s.db, func(tx *sql.Tx) error { return replaceUser(tx, u) })
+}
 
+func replaceUser(tx *sql.Tx, u *store.UserState) error {
 	uid := u.UserId
+
+	for _, q := range []string{
+		`DELETE FROM friend_requests WHERE from_user_id = ?1 OR to_user_id = ?1`,
+		`DELETE FROM friendships WHERE user_id = ?1 OR friend_user_id = ?1`,
+		`DELETE FROM friend_cheers WHERE from_user_id = ?1 OR to_user_id = ?1`,
+	} {
+		if _, err := tx.Exec(q, uid); err != nil {
+			return fmt.Errorf("delete friend rows: %w", err)
+		}
+	}
 
 	// Child tables in reverse-dependency order (matches schema's goose Down).
 	childTables := []string{
@@ -186,11 +196,6 @@ func (s *SQLiteStore) ImportUser(u *store.UserState) error {
 	if err := writeUserState(tx, uid, u); err != nil {
 		return fmt.Errorf("write user state: %w", err)
 	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-
 	return nil
 }
 
@@ -203,15 +208,7 @@ func (s *SQLiteStore) SetFacebookId(userId int64, facebookId int64) error {
 }
 
 func (s *SQLiteStore) GetUserByFacebookId(facebookId int64) (int64, error) {
-	var userId int64
-	err := s.db.QueryRow(`SELECT user_id FROM users WHERE facebook_id = ?`, facebookId).Scan(&userId)
-	if err == sql.ErrNoRows {
-		return 0, store.ErrNotFound
-	}
-	if err != nil {
-		return 0, fmt.Errorf("query user by facebook_id: %w", err)
-	}
-	return userId, nil
+	return queryUserId(s.db, `SELECT user_id FROM users WHERE facebook_id = ?`, facebookId)
 }
 
 func (s *SQLiteStore) GetFacebookId(userId int64) (int64, error) {
@@ -248,18 +245,14 @@ func (s *SQLiteStore) UpdateUser(userId int64, mutate func(*store.UserState)) (s
 	after := store.CloneUserState(before)
 	mutate(&after)
 
-	tx, err := s.db.Begin()
+	err = inTx(s.db, func(tx *sql.Tx) error {
+		if err := diffAndSave(tx, userId, &before, &after); err != nil {
+			return fmt.Errorf("diff and save: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return store.UserState{}, fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	if err := diffAndSave(tx, userId, &before, &after); err != nil {
-		return store.UserState{}, fmt.Errorf("diff and save: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return store.UserState{}, fmt.Errorf("commit: %w", err)
+		return store.UserState{}, err
 	}
 
 	return after, nil

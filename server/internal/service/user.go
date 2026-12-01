@@ -28,15 +28,16 @@ type UserServiceServer struct {
 	users      store.UserRepository
 	sessions   store.SessionRepository
 	holder     *runtime.Holder
+	friends    store.FriendRepository
 	authURL    string
 	noRegister bool
 }
 
-func NewUserServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder, authURL string, noRegister bool) *UserServiceServer {
+func NewUserServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder, friends store.FriendRepository, authURL string, noRegister bool) *UserServiceServer {
 	if authURL != "" && !strings.Contains(authURL, "://") {
 		authURL = "http://" + authURL
 	}
-	return &UserServiceServer{users: users, sessions: sessions, holder: holder, authURL: authURL, noRegister: noRegister}
+	return &UserServiceServer{users: users, sessions: sessions, holder: holder, friends: friends, authURL: authURL, noRegister: noRegister}
 }
 
 func (s *UserServiceServer) RegisterUser(ctx context.Context, req *pb.RegisterUserRequest) (*pb.RegisterUserResponse, error) {
@@ -71,9 +72,14 @@ func (s *UserServiceServer) Auth(ctx context.Context, req *pb.AuthUserRequest) (
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
-	user, err := s.users.LoadUser(session.UserId)
+
+	nowMillis := gametime.NowMillis()
+	user, err := s.users.UpdateUser(session.UserId, func(user *store.UserState) {
+		user.Login.LastLoginDatetime = nowMillis
+		user.Login.LatestVersion = nowMillis
+	})
 	if err != nil {
-		return nil, fmt.Errorf("load user: %w", err)
+		return nil, fmt.Errorf("record login: %w", err)
 	}
 
 	return &pb.AuthUserResponse{
@@ -152,18 +158,40 @@ func (s *UserServiceServer) SetUserFavoriteCostumeId(ctx context.Context, req *p
 
 func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserProfileRequest) (*pb.GetUserProfileResponse, error) {
 	log.Printf("[UserService] GetUserProfile: playerId=%d", req.PlayerId)
-	userId := req.PlayerId
-	if userId == 0 {
-		userId = CurrentUserId(ctx, s.users, s.sessions)
+
+	callerUserId := CurrentUserId(ctx, s.users, s.sessions)
+	userId := callerUserId
+	if req.PlayerId != 0 {
+		var err error
+		userId, err = s.users.GetUserByPlayerId(req.PlayerId)
+		if err != nil {
+			return &pb.GetUserProfileResponse{}, nil
+		}
 	}
+
 	user, err := s.users.LoadUser(userId)
 	if err != nil {
 		return &pb.GetUserProfileResponse{}, nil
 	}
 
+	isFriend := false
+	if userId != callerUserId {
+		isFriend, err = s.friends.AreFriends(callerUserId, userId)
+		if err != nil {
+			return nil, fmt.Errorf("check friendship: %w", err)
+		}
+	}
+
+	deckPower := int32(0)
 	deckCharacters := []*pb.ProfileDeckCharacter{}
-	if deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: 1}]; ok && deck.UserDeckCharacterUuid01 != "" {
-		if deckCharacter, ok := user.DeckCharacters[deck.UserDeckCharacterUuid01]; ok {
+	if deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: 1}]; ok {
+		deckPower = deck.Power
+		for _, deckCharacterUuid := range []string{deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03} {
+			deckCharacter, ok := user.DeckCharacters[deckCharacterUuid]
+			if !ok {
+				continue
+			}
+
 			costumeId := int32(0)
 			if costume, ok := user.Costumes[deckCharacter.UserCostumeUuid]; ok {
 				costumeId = costume.CostumeId
@@ -187,9 +215,9 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
 		Name:              user.Profile.Name,
 		FavoriteCostumeId: user.Profile.FavoriteCostumeId,
 		Message:           user.Profile.Message,
-		IsFriend:          false,
+		IsFriend:          isFriend,
 		LatestUsedDeck: &pb.ProfileDeck{
-			Power:         100,
+			Power:         deckPower,
 			DeckCharacter: deckCharacters,
 		},
 		PvpInfo: &pb.ProfilePvpInfo{},

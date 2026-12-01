@@ -37,6 +37,7 @@ func startGRPC(
 	userStore interface {
 		store.UserRepository
 		store.SessionRepository
+		store.FriendRepository
 	},
 	holder *runtime.Holder,
 	noRegister bool,
@@ -80,6 +81,7 @@ func registerServices(
 	userStore interface {
 		store.UserRepository
 		store.SessionRepository
+		store.FriendRepository
 	},
 	holder *runtime.Holder,
 	noRegister bool,
@@ -88,7 +90,7 @@ func registerServices(
 	pubPort, _ := strconv.Atoi(pubPortStr)
 
 	pb.RegisterBannerServiceServer(srv, service.NewBannerServiceServer(holder))
-	pb.RegisterUserServiceServer(srv, service.NewUserServiceServer(userStore, userStore, holder, authURL, noRegister))
+	pb.RegisterUserServiceServer(srv, service.NewUserServiceServer(userStore, userStore, holder, userStore, authURL, noRegister))
 	pb.RegisterBattleServiceServer(srv, service.NewBattleServiceServer(userStore, userStore))
 	pb.RegisterConfigServiceServer(srv, service.NewConfigServiceServer(pubHost, int32(pubPort), octoURL))
 	pb.RegisterDataServiceServer(srv, service.NewDataServiceServer(userStore, userStore))
@@ -98,10 +100,10 @@ func registerServices(
 	pb.RegisterGamePlayServiceServer(srv, service.NewGameplayServiceServer())
 	pb.RegisterGimmickServiceServer(srv, service.NewGimmickServiceServer(userStore, userStore, holder))
 	pb.RegisterQuestServiceServer(srv, service.NewQuestServiceServer(userStore, userStore, holder))
-	pb.RegisterNotificationServiceServer(srv, service.NewNotificationServiceServer(userStore, userStore))
+	pb.RegisterNotificationServiceServer(srv, service.NewNotificationServiceServer(userStore, userStore, userStore))
 	pb.RegisterCageOrnamentServiceServer(srv, service.NewCageOrnamentServiceServer(userStore, userStore, holder))
 	pb.RegisterDeckServiceServer(srv, service.NewDeckServiceServer(userStore, userStore))
-	pb.RegisterFriendServiceServer(srv, service.NewFriendServiceServer(userStore, userStore))
+	pb.RegisterFriendServiceServer(srv, service.NewFriendServiceServer(userStore, userStore, holder, userStore))
 	pb.RegisterLoginBonusServiceServer(srv, service.NewLoginBonusServiceServer(userStore, userStore, holder))
 	pb.RegisterNaviCutInServiceServer(srv, service.NewNaviCutInServiceServer(userStore, userStore))
 	pb.RegisterContentsStoryServiceServer(srv, service.NewContentsStoryServiceServer(userStore, userStore))
