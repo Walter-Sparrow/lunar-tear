@@ -2,6 +2,8 @@ package gametime
 
 import "time"
 
+const clientDayStartUTC = 8 * time.Hour
+
 func Now() time.Time {
 	return time.Now().UTC()
 }
@@ -11,17 +13,20 @@ func NowMillis() int64 {
 }
 
 func StartOfDayMillis() int64 {
-	n := Now()
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC).UnixMilli()
+	return StartOfDayMillisAt(NowMillis())
 }
 
-// WeeklyVersion returns a stable weekly identifier (start-of-week timestamp in millis, Monday 00:00 UTC).
+func StartOfDayMillisAt(millis int64) int64 {
+	t := time.UnixMilli(millis).UTC().Add(-clientDayStartUTC)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Add(clientDayStartUTC).UnixMilli()
+}
+
 func WeeklyVersion(millis int64) int64 {
-	t := time.UnixMilli(millis).UTC()
+	t := time.UnixMilli(millis).UTC().Add(-clientDayStartUTC)
 	weekday := int(t.Weekday())
 	if weekday == 0 {
 		weekday = 7
 	}
 	monday := time.Date(t.Year(), t.Month(), t.Day()-(weekday-1), 0, 0, 0, 0, time.UTC)
-	return monday.UnixMilli()
+	return monday.Add(clientDayStartUTC).UnixMilli()
 }
