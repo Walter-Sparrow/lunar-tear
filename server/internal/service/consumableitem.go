@@ -48,11 +48,15 @@ func (s *ConsumableItemServiceServer) UseEffectItem(ctx context.Context, req *pb
 		}
 
 		maxStaminaMillis := cat.Shop.MaxStaminaMillis[user.Status.Level]
+		battlePoint := cat.GameConfig.BattlePointRule()
 		for _, effect := range catalog.Effects[req.ConsumableItemId] {
 			switch effect.EffectTargetType {
 			case model.EffectTargetStaminaRecovery:
-				millis := store.ResolveStaminaEffectMillis(effect.EffectValueType, effect.EffectValue, maxStaminaMillis)
+				millis := store.ResolveRecoveryEffectMillis(effect.EffectValueType, effect.EffectValue, maxStaminaMillis)
 				store.RecoverStamina(user, millis*req.Count, maxStaminaMillis, nowMillis)
+			case model.EffectTargetBattlePointRecovery:
+				millis := store.ResolveRecoveryEffectMillis(effect.EffectValueType, effect.EffectValue, battlePoint.MaxMillis)
+				store.RecoverBattlePoint(user, millis*req.Count, battlePoint, nowMillis)
 			default:
 				log.Printf("[ConsumableItemService] UseEffectItem: unhandled effect targetType=%d valueType=%d value=%d itemId=%d",
 					effect.EffectTargetType, effect.EffectValueType, effect.EffectValue, req.ConsumableItemId)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -28,6 +29,12 @@ type GameConfig struct {
 	UserStaminaRecoverySecond int32
 	RewardGachaDailyMaxCount  int32
 	QuestSkipMaxCountAtOnce   int32
+
+	PvpMaxBattlePoint                   int32
+	PossessionCountLimitBp              int32
+	UserBattlePointRecoverySecond       int32
+	PvpBattleConsumeBattlePoint         int32
+	PvpUpdateMatchingConsumeBattlePoint int32
 
 	WeaponLimitBreakAvailableCount int32
 
@@ -74,6 +81,12 @@ func LoadGameConfig() (*GameConfig, error) {
 	cfg.RewardGachaDailyMaxCount = parseInt32(kv, "REWARD_GACHA_DAILY_MAX_COUNT")
 	cfg.QuestSkipMaxCountAtOnce = parseInt32(kv, "QUEST_SKIP_MAX_COUNT_AT_ONCE")
 
+	cfg.PvpMaxBattlePoint = parseInt32(kv, "PVP_MAX_BATTLE_POINT")
+	cfg.PossessionCountLimitBp = parseInt32(kv, "POSSESSION_COUNT_LIMIT_BP")
+	cfg.UserBattlePointRecoverySecond = parseInt32(kv, "USER_BATTLE_POINT_RECOVERY_SECOND")
+	cfg.PvpBattleConsumeBattlePoint = parseInt32(kv, "PVP_BATTLE_CONSUME_BATTLE_POINT")
+	cfg.PvpUpdateMatchingConsumeBattlePoint = parseInt32(kv, "PVP_UPDATE_MATCHING_CONSUME_BATTLE_POINT")
+
 	cfg.WeaponLimitBreakAvailableCount = parseInt32(kv, "WEAPON_LIMIT_BREAK_AVAILABLE_COUNT")
 
 	cfg.CostumeLotteryEffectUnlockSlotConsumeGold = parseInt32(kv, "COSTUME_LOTTERY_EFFECT_UNLOCK_SLOT_CONSUME_GOLD")
@@ -97,4 +110,12 @@ func parseInt32(kv map[string]string, key string) int32 {
 		return 0
 	}
 	return int32(v)
+}
+
+func (c *GameConfig) BattlePointRule() store.BattlePointRule {
+	return store.BattlePointRule{
+		MaxMillis:      c.PvpMaxBattlePoint * 1000,
+		LimitMillis:    c.PossessionCountLimitBp * 1000,
+		RecoverySecond: c.UserBattlePointRecoverySecond,
+	}
 }

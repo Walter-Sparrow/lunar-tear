@@ -275,6 +275,15 @@ func ChangedTables(before, after *store.UserState) []string {
 	if !before.QuestAutoOrbit.Equal(after.QuestAutoOrbit) {
 		add("IUserQuestAutoOrbit")
 	}
+	if before.PvpStatus != after.PvpStatus {
+		add("IUserPvpStatus")
+	}
+	if before.PvpDefenseDeck != after.PvpDefenseDeck {
+		add("IUserPvpDefenseDeck")
+	}
+	if !mapsEqualStruct(before.PvpWeeklyResults, after.PvpWeeklyResults) {
+		add("IUserPvpWeeklyResult")
+	}
 	if !mapsEqualStruct(before.LabyrinthStages, after.LabyrinthStages) {
 		add("IUserEventQuestLabyrinthStage")
 	}
@@ -493,6 +502,12 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "deckType"}
 	case "IUserQuestAutoOrbit":
 		return []string{"userId"}
+	case "IUserPvpStatus":
+		return []string{"userId"}
+	case "IUserPvpDefenseDeck":
+		return []string{"userId"}
+	case "IUserPvpWeeklyResult":
+		return []string{"userId", "pvpWeeklyVersion"}
 	default:
 		return nil
 	}

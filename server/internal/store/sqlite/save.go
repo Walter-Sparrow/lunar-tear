@@ -128,6 +128,16 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		marshalAutoOrbitDrops(u.QuestAutoOrbit.AccumulatedDrops)); err != nil {
 		return err
 	}
+	if err := exec(`INSERT INTO user_pvp_status (user_id, stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, win_streak_count_update_datetime, latest_version) VALUES (?,?,?,?,?,?,?,?)`,
+		uid, u.PvpStatus.StaminaMilliValue, u.PvpStatus.StaminaUpdateDatetime,
+		u.PvpStatus.LatestRewardReceivePvpSeasonId, u.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
+		u.PvpStatus.WinStreakCount, u.PvpStatus.WinStreakCountUpdateDatetime, u.PvpStatus.LatestVersion); err != nil {
+		return err
+	}
+	if err := exec(`INSERT INTO user_pvp_defense_deck (user_id, user_deck_number, latest_version) VALUES (?,?,?)`,
+		uid, u.PvpDefenseDeck.UserDeckNumber, u.PvpDefenseDeck.LatestVersion); err != nil {
+		return err
+	}
 	if err := exec(`INSERT INTO user_explore (user_id, is_use_explore_ticket, playing_explore_id, latest_play_datetime, latest_version) VALUES (?,?,?,?,?)`,
 		uid, boolToInt(u.Explore.IsUseExploreTicket), u.Explore.PlayingExploreId, u.Explore.LatestPlayDatetime, u.Explore.LatestVersion); err != nil {
 		return err
@@ -551,6 +561,12 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 			return err
 		}
 	}
+	for ver, v := range u.PvpWeeklyResults {
+		if err := exec(`INSERT INTO user_pvp_weekly_results (user_id, pvp_weekly_version, pvp_season_id, group_id, final_point, final_rank, latest_version) VALUES (?,?,?,?,?,?,?)`,
+			uid, ver, v.PvpSeasonId, v.GroupId, v.FinalPoint, v.FinalRank, v.LatestVersion); err != nil {
+			return err
+		}
+	}
 
 	return nil
 }
@@ -699,6 +715,20 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 			after.QuestAutoOrbit.MaxAutoOrbitCount, after.QuestAutoOrbit.ClearedAutoOrbitCount,
 			after.QuestAutoOrbit.LastClearDatetime, after.QuestAutoOrbit.LatestVersion,
 			marshalAutoOrbitDrops(after.QuestAutoOrbit.AccumulatedDrops), uid); err != nil {
+			return err
+		}
+	}
+	if before.PvpStatus != after.PvpStatus {
+		if err := exec(`UPDATE user_pvp_status SET stamina_milli_value=?, stamina_update_datetime=?, latest_reward_receive_pvp_season_id=?, latest_reward_receive_pvp_weekly_version=?, win_streak_count=?, win_streak_count_update_datetime=?, latest_version=? WHERE user_id=?`,
+			after.PvpStatus.StaminaMilliValue, after.PvpStatus.StaminaUpdateDatetime,
+			after.PvpStatus.LatestRewardReceivePvpSeasonId, after.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
+			after.PvpStatus.WinStreakCount, after.PvpStatus.WinStreakCountUpdateDatetime, after.PvpStatus.LatestVersion, uid); err != nil {
+			return err
+		}
+	}
+	if before.PvpDefenseDeck != after.PvpDefenseDeck {
+		if err := exec(`UPDATE user_pvp_defense_deck SET user_deck_number=?, latest_version=? WHERE user_id=?`,
+			after.PvpDefenseDeck.UserDeckNumber, after.PvpDefenseDeck.LatestVersion, uid); err != nil {
 			return err
 		}
 	}
@@ -1145,6 +1175,17 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 	for ver := range before.BigHuntWeeklyStatuses {
 		if _, ok := after.BigHuntWeeklyStatuses[ver]; !ok {
 			exec(`DELETE FROM user_big_hunt_weekly_statuses WHERE user_id=? AND big_hunt_weekly_version=?`, uid, ver)
+		}
+	}
+	for ver, v := range after.PvpWeeklyResults {
+		if old, ok := before.PvpWeeklyResults[ver]; !ok || old != v {
+			exec(`INSERT OR REPLACE INTO user_pvp_weekly_results (user_id, pvp_weekly_version, pvp_season_id, group_id, final_point, final_rank, latest_version) VALUES (?,?,?,?,?,?,?)`,
+				uid, ver, v.PvpSeasonId, v.GroupId, v.FinalPoint, v.FinalRank, v.LatestVersion)
+		}
+	}
+	for ver := range before.PvpWeeklyResults {
+		if _, ok := after.PvpWeeklyResults[ver]; !ok {
+			exec(`DELETE FROM user_pvp_weekly_results WHERE user_id=? AND pvp_weekly_version=?`, uid, ver)
 		}
 	}
 

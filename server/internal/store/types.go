@@ -120,6 +120,10 @@ type UserState struct {
 	AutoSaleSettings            map[int32]AutoSaleSettingState
 	CharacterRebirths           map[int32]CharacterRebirthState
 	QuestAutoOrbit              QuestAutoOrbitState
+
+	PvpStatus        PvpStatusState
+	PvpDefenseDeck   PvpDefenseDeckState
+	PvpWeeklyResults map[int64]PvpWeeklyResultState
 }
 
 func (u *UserState) EnsureMaps() {
@@ -179,6 +183,9 @@ func (u *UserState) EnsureMaps() {
 	}
 	if u.BigHuntWeeklyStatuses == nil {
 		u.BigHuntWeeklyStatuses = make(map[int64]BigHuntWeeklyStatus)
+	}
+	if u.PvpWeeklyResults == nil {
+		u.PvpWeeklyResults = make(map[int64]PvpWeeklyResultState)
 	}
 	if u.QuestMissions == nil {
 		u.QuestMissions = make(map[QuestMissionKey]UserQuestMissionState)
@@ -705,6 +712,29 @@ type BigHuntWeeklyMaxScore struct {
 type BigHuntWeeklyStatus struct {
 	IsReceivedWeeklyReward bool
 	LatestVersion          int64
+}
+
+type PvpStatusState struct {
+	StaminaMilliValue                   int32
+	StaminaUpdateDatetime               int64
+	LatestRewardReceivePvpSeasonId      int32
+	LatestRewardReceivePvpWeeklyVersion int64
+	WinStreakCount                      int32
+	WinStreakCountUpdateDatetime        int64
+	LatestVersion                       int64
+}
+
+type PvpDefenseDeckState struct {
+	UserDeckNumber int32
+	LatestVersion  int64
+}
+
+type PvpWeeklyResultState struct {
+	PvpSeasonId   int32
+	GroupId       int32
+	FinalPoint    int32
+	FinalRank     int32
+	LatestVersion int64
 }
 
 type BigHuntBattleDetail struct {

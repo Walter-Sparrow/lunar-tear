@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -32,6 +33,29 @@ func (s *DeckServiceServer) UpdateName(ctx context.Context, req *pb.UpdateNameRe
 	})
 
 	return &pb.UpdateNameResponse{}, nil
+}
+
+func (s *DeckServiceServer) SetPvpDefenseDeck(ctx context.Context, req *pb.SetPvpDefenseDeckRequest) (*pb.SetPvpDefenseDeckResponse, error) {
+	log.Printf("[DeckService] SetPvpDefenseDeck: deckNumber=%d", req.UserDeckNumber)
+
+	userId := CurrentUserId(ctx, s.users, s.sessions)
+	deckFound := false
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		if _, deckFound = user.Decks[store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: req.UserDeckNumber}]; !deckFound {
+			return
+		}
+
+		user.PvpDefenseDeck.UserDeckNumber = req.UserDeckNumber
+		user.PvpDefenseDeck.LatestVersion = gametime.NowMillis()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("set pvp defense deck: %w", err)
+	}
+	if !deckFound {
+		return nil, apbError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeCharacterNotInLoadout)
+	}
+
+	return &pb.SetPvpDefenseDeckResponse{}, nil
 }
 
 func (s *DeckServiceServer) RefreshDeckPower(ctx context.Context, req *pb.RefreshDeckPowerRequest) (*pb.RefreshDeckPowerResponse, error) {

@@ -93,6 +93,7 @@ func initMaps(u *store.UserState) {
 	u.BigHuntScheduleMaxScores = make(map[store.BigHuntScheduleScoreKey]store.BigHuntScheduleMaxScore)
 	u.BigHuntWeeklyMaxScores = make(map[store.BigHuntWeeklyScoreKey]store.BigHuntWeeklyMaxScore)
 	u.BigHuntWeeklyStatuses = make(map[int64]store.BigHuntWeeklyStatus)
+	u.PvpWeeklyResults = make(map[int64]store.PvpWeeklyResultState)
 	u.Gacha.BannerStates = make(map[int32]store.GachaBannerState)
 	u.Gacha.ConvertedGachaMedal.ConvertedMedalPossession = []store.ConsumableItemState{}
 	u.Gifts.NotReceived = []store.NotReceivedGiftState{}
@@ -221,6 +222,15 @@ func load1to1(db *sql.DB, uid int64, u *store.UserState) {
 	if accumulatedDropsJSON != "" && accumulatedDropsJSON != "[]" {
 		_ = json.Unmarshal([]byte(accumulatedDropsJSON), &u.QuestAutoOrbit.AccumulatedDrops)
 	}
+
+	_ = db.QueryRow(`SELECT stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, win_streak_count_update_datetime, latest_version
+		FROM user_pvp_status WHERE user_id=?`, uid).
+		Scan(&u.PvpStatus.StaminaMilliValue, &u.PvpStatus.StaminaUpdateDatetime,
+			&u.PvpStatus.LatestRewardReceivePvpSeasonId, &u.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
+			&u.PvpStatus.WinStreakCount, &u.PvpStatus.WinStreakCountUpdateDatetime, &u.PvpStatus.LatestVersion)
+
+	_ = db.QueryRow(`SELECT user_deck_number, latest_version FROM user_pvp_defense_deck WHERE user_id=?`, uid).
+		Scan(&u.PvpDefenseDeck.UserDeckNumber, &u.PvpDefenseDeck.LatestVersion)
 
 	var isTicket int
 	_ = db.QueryRow(`SELECT is_use_explore_ticket, playing_explore_id, latest_play_datetime, latest_version
@@ -773,6 +783,14 @@ func loadMapTables(db *sql.DB, uid int64, u *store.UserState) {
 		var lv int64
 		rows.Scan(&ver, &ir, &lv)
 		u.BigHuntWeeklyStatuses[ver] = store.BigHuntWeeklyStatus{IsReceivedWeeklyReward: ir != 0, LatestVersion: lv}
+	})
+
+	queryRows(db, `SELECT pvp_weekly_version, pvp_season_id, group_id, final_point, final_rank, latest_version
+		FROM user_pvp_weekly_results WHERE user_id=?`, uid, func(rows *sql.Rows) {
+		var ver int64
+		var v store.PvpWeeklyResultState
+		rows.Scan(&ver, &v.PvpSeasonId, &v.GroupId, &v.FinalPoint, &v.FinalRank, &v.LatestVersion)
+		u.PvpWeeklyResults[ver] = v
 	})
 }
 

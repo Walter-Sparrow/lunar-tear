@@ -194,7 +194,7 @@ func applyShopContentEffects(catalog *masterdata.ShopCatalog, user *store.UserSt
 		switch effect.EffectTargetType {
 		case model.EffectTargetStaminaRecovery:
 			maxMillis := catalog.MaxStaminaMillis[user.Status.Level]
-			millis := store.ResolveStaminaEffectMillis(effect.EffectValueType, effect.EffectValue, maxMillis)
+			millis := store.ResolveRecoveryEffectMillis(effect.EffectValueType, effect.EffectValue, maxMillis)
 			store.RecoverStamina(user, millis*qty, maxMillis, nowMillis)
 		default:
 			log.Printf("[ShopService] unhandled effect: shopItemId=%d targetType=%d", shopItemId, effect.EffectTargetType)

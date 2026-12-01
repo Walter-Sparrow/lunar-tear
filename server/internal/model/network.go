@@ -24,4 +24,6 @@ const (
 	NetworkMessageCodeFriendRequestNotFound    NetworkMessageCode = 204006
 	NetworkMessageCodeCheerAlreadyReceived     NetworkMessageCode = 204007
 	NetworkMessageCodeFriendRequestBoxFull     NetworkMessageCode = 204008
+
+	NetworkMessageCodeCharacterNotInLoadout NetworkMessageCode = 205001
 )

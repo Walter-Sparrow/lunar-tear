@@ -9,29 +9,6 @@ import (
 	"lunar-tear/server/internal/database"
 )
 
-type userRef struct {
-	table  string
-	column string
-}
-
-func userReferences(tx *sql.Tx) ([]userRef, error) {
-	rows, err := tx.Query(`SELECT m.name, f."from" FROM sqlite_master m, pragma_foreign_key_list(m.name) f
-		WHERE m.type = 'table' AND f."table" = 'users'`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var refs []userRef
-	for rows.Next() {
-		var r userRef
-		if err := rows.Scan(&r.table, &r.column); err != nil {
-			return nil, err
-		}
-		refs = append(refs, r)
-	}
-	return refs, rows.Err()
-}
-
 func main() {
 	dbPath := flag.String("db", "db/game.db", "SQLite database path")
 	name := flag.String("name", "", "In-game player name to look up in user_profile (required)")
@@ -83,16 +60,7 @@ func main() {
 	}
 	defer tx.Rollback()
 
-	refs, err := userReferences(tx)
-	if err != nil {
-		log.Fatalf("list tables referencing users: %v", err)
-	}
-	for _, r := range refs {
-		if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM "%s" WHERE "%s" = ?`, r.table, r.column), latestId); err != nil {
-			log.Fatalf("delete from %s: %v", r.table, err)
-		}
-	}
-	if _, err := tx.Exec(`DELETE FROM users WHERE user_id = ?`, latestId); err != nil {
+	if err := database.DeleteUser(tx, latestId); err != nil {
 		log.Fatalf("delete latest user: %v", err)
 	}
 

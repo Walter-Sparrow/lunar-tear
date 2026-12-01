@@ -108,6 +108,7 @@ func SeedUserState(userId int64, uuid string, nowMillis int64, platform model.Cl
 		BigHuntScheduleMaxScores: make(map[BigHuntScheduleScoreKey]BigHuntScheduleMaxScore),
 		BigHuntWeeklyMaxScores:   make(map[BigHuntWeeklyScoreKey]BigHuntWeeklyMaxScore),
 		BigHuntWeeklyStatuses:    make(map[int64]BigHuntWeeklyStatus),
+		PvpWeeklyResults:         make(map[int64]PvpWeeklyResultState),
 		WeaponStories:            make(map[int32]WeaponStoryState),
 		Missions: map[int32]UserMissionState{
 			starterMissionId: {
