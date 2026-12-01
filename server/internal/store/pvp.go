@@ -1,14 +1,8 @@
 package store
 
+import "lunar-tear/server/internal/model"
+
 const PvpBotIdBase int64 = 900_000_000_000
-
-type PvpBattleState int32
-
-const (
-	PvpBattleStateInProgress PvpBattleState = 0
-	PvpBattleStateFinished   PvpBattleState = 1
-	PvpBattleStateVoid       PvpBattleState = 2
-)
 
 type PvpSettleFunc func(attackerPoint, opponentPoint int32, attackerWon bool) (attackerAfter, opponentAfter int32)
 
@@ -79,7 +73,7 @@ type PvpBattle struct {
 	AttackerUserId      int64
 	DefenderUserId      int64
 	DefenderBotId       int64
-	State               PvpBattleState
+	State               model.PvpBattleState
 	StartedAt           int64
 	FinishedAt          int64
 	IsAttackerVictory   bool

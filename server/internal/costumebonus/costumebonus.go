@@ -48,7 +48,7 @@ func (b Bonus) For(calc model.StatusCalculationType) Stats {
 	return b.Add
 }
 
-func (b *Bonus) add(calc model.StatusCalculationType, kind model.StatusKindType, value int32) {
+func (b *Bonus) Accumulate(calc model.StatusCalculationType, kind model.StatusKindType, value int32) {
 	var stats *Stats
 	switch calc {
 	case model.StatusCalculationTypeAdd:
@@ -100,7 +100,7 @@ func LevelBonusesByCharacter(c *masterdata.CostumeBonusCatalog, costumes map[str
 				continue
 			}
 			if effect, ok := levelBonusEffects[model.CostumeLevelBonusType(row.CostumeLevelBonusType)]; ok {
-				bonus.add(effect.calc, effect.kind, row.EffectValue)
+				bonus.Accumulate(effect.calc, effect.kind, row.EffectValue)
 			}
 		}
 		bonus.LatestVersion = max(bonus.LatestVersion, costume.LatestVersion)
@@ -145,7 +145,7 @@ func LotteryStatusUpsByCostume(c *masterdata.CostumeBonusCatalog, costumes map[s
 		}
 		bonus := bonuses[key.UserCostumeUuid]
 		for _, target := range targets {
-			bonus.add(model.StatusCalculationType(target.StatusCalculationType), model.StatusKindType(target.StatusKindType), target.EffectValue)
+			bonus.Accumulate(model.StatusCalculationType(target.StatusCalculationType), model.StatusKindType(target.StatusKindType), target.EffectValue)
 		}
 		bonus.LatestVersion = max(bonus.LatestVersion, effect.LatestVersion)
 		bonuses[key.UserCostumeUuid] = bonus

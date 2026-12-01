@@ -306,10 +306,6 @@ func (c *GimmickCatalog) CageMemoryImportantItem(gimmickId int32) (int32, bool) 
 	return id, ok
 }
 
-// importantItemTypeCageMemory mirrors EntityMImportantItem.ImportantItemType==4 — the
-// CageMemory entry that the library's HasCageMemory check resolves to.
-const importantItemTypeCageMemory int32 = 4
-
 func loadCageMemoryImportantItems(typeByGimmick map[int32]model.GimmickType) map[int32]int32 {
 	empty := map[int32]int32{}
 
@@ -358,7 +354,7 @@ func loadCageMemoryImportantItems(typeByGimmick map[int32]model.GimmickType) map
 	}
 	itemByCageMemory := make(map[int32]int32)
 	for _, it := range items {
-		if it.ImportantItemType == importantItemTypeCageMemory && it.CageMemoryId != 0 {
+		if model.ImportantItemType(it.ImportantItemType) == model.ImportantItemTypeCageMemory && it.CageMemoryId != 0 {
 			itemByCageMemory[it.CageMemoryId] = it.ImportantItemId
 		}
 	}

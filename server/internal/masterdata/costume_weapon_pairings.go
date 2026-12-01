@@ -1,5 +1,7 @@
 package masterdata
 
+import "maps"
+
 // Source: based on public_costumes_link_export_2026-05-21_142314.csv by @Keziah,
 // with each weapon resolved to its m_weapon_evolution_group EvolutionOrder=1 root
 var costumeWeaponPairings = map[int32]int32{
@@ -283,4 +285,8 @@ var costumeWeaponPairings = map[int32]int32{
 	55001: 550011,
 	55002: 550021,
 	55003: 550031,
+}
+
+func CostumeWeaponPairings() map[int32]int32 {
+	return maps.Clone(costumeWeaponPairings)
 }

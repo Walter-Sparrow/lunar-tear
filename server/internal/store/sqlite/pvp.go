@@ -119,7 +119,7 @@ func pvpResultOf(battle store.PvpBattle) store.PvpBattleResult {
 		DefenderAfterPoint:  battle.DefenderAfterPoint,
 		DefenderAfterRank:   battle.DefenderAfterRank,
 		IsAttackerVictory:   battle.IsAttackerVictory,
-		Void:                battle.State == store.PvpBattleStateVoid,
+		Void:                battle.State == model.PvpBattleStateVoid,
 	}
 }
 
@@ -442,7 +442,7 @@ func (s *SQLiteStore) StartPvpBattle(start store.PvpBattleStart) (int64, error) 
 		res, err := tx.Exec(`INSERT INTO pvp_battles (season_id, attacker_user_id, defender_user_id, defender_bot_id, state, started_at,
 				attacker_deck_power, attacker_costume_ids, defender_deck_power, defender_costume_ids)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			start.SeasonId, start.AttackerUserId, defenderUserId, start.DefenderBotId, store.PvpBattleStateInProgress, start.StartedAt,
+			start.SeasonId, start.AttackerUserId, defenderUserId, start.DefenderBotId, model.PvpBattleStateInProgress, start.StartedAt,
 			start.AttackerDeckPower, string(attackerCostumes), start.DefenderDeckPower, string(defenderCostumes))
 		if err != nil {
 			return 0, fmt.Errorf("insert pvp battle: %w", err)
@@ -454,7 +454,7 @@ func (s *SQLiteStore) StartPvpBattle(start store.PvpBattleStart) (int64, error) 
 
 func (s *SQLiteStore) PvpInProgressBattle(attackerUserId int64) (store.PvpBattle, bool, error) {
 	battle, err := scanPvpBattle(s.db.QueryRow(`SELECT `+pvpBattleColumns+` FROM pvp_battles
-		WHERE attacker_user_id = ? AND state = ? ORDER BY battle_id DESC LIMIT 1`, attackerUserId, store.PvpBattleStateInProgress))
+		WHERE attacker_user_id = ? AND state = ? ORDER BY battle_id DESC LIMIT 1`, attackerUserId, model.PvpBattleStateInProgress))
 	if err == sql.ErrNoRows {
 		return battle, false, nil
 	}
@@ -500,7 +500,7 @@ func (s *SQLiteStore) FinishPvpBattle(battleId int64, attackerWon bool, currentS
 		if err != nil {
 			return store.PvpBattleResult{}, err
 		}
-		if battle.State != store.PvpBattleStateInProgress {
+		if battle.State != model.PvpBattleStateInProgress {
 			return pvpResultOf(battle), nil
 		}
 
@@ -534,13 +534,13 @@ func (s *SQLiteStore) FinishPvpBattle(battleId int64, attackerWon bool, currentS
 			IsAttackerVictory:   attackerWon,
 			Void:                battle.SeasonId != currentSeasonId,
 		}
-		state := store.PvpBattleStateVoid
+		state := model.PvpBattleStateVoid
 
 		if !result.Void {
 			if !attackerFound || !defenderFound {
 				return store.PvpBattleResult{}, fmt.Errorf("pvp battle %d: attacker or defender has no entry in season %d: %w", battleId, battle.SeasonId, store.ErrNotFound)
 			}
-			state = store.PvpBattleStateFinished
+			state = model.PvpBattleStateFinished
 
 			result.AttackerAfterPoint, result.DefenderAfterPoint = settle(attacker.PvpPoint, defender.PvpPoint, attackerWon)
 
@@ -584,13 +584,13 @@ func (s *SQLiteStore) FinishPvpBattle(battleId int64, attackerWon bool, currentS
 func (s *SQLiteStore) PvpAttackLog(userId int64, seasonId int32, limit int) ([]store.PvpBattle, error) {
 	return queryPvpBattles(s, `SELECT `+pvpBattleColumns+` FROM pvp_battles
 		WHERE attacker_user_id = ? AND season_id = ? AND state = ?
-		ORDER BY finished_at DESC, battle_id DESC LIMIT ?`, userId, seasonId, store.PvpBattleStateFinished, limit)
+		ORDER BY finished_at DESC, battle_id DESC LIMIT ?`, userId, seasonId, model.PvpBattleStateFinished, limit)
 }
 
 func (s *SQLiteStore) PvpDefenseLog(userId int64, seasonId int32, limit int) ([]store.PvpBattle, error) {
 	return queryPvpBattles(s, `SELECT `+pvpBattleColumns+` FROM pvp_battles
 		WHERE defender_user_id = ? AND season_id = ? AND state = ?
-		ORDER BY finished_at DESC, battle_id DESC LIMIT ?`, userId, seasonId, store.PvpBattleStateFinished, limit)
+		ORDER BY finished_at DESC, battle_id DESC LIMIT ?`, userId, seasonId, model.PvpBattleStateFinished, limit)
 }
 
 func (s *SQLiteStore) SettlePvpWeeks(currentWeeklyVersion, nowMillis int64) error {
@@ -598,7 +598,7 @@ func (s *SQLiteStore) SettlePvpWeeks(currentWeeklyVersion, nowMillis int64) erro
 		rows, err := tx.Query(`SELECT DISTINCT weekly_version FROM pvp_battles
 			WHERE state = ? AND weekly_version > 0 AND weekly_version < ?
 				AND weekly_version NOT IN (SELECT weekly_version FROM pvp_weekly_settlements)
-			ORDER BY weekly_version`, store.PvpBattleStateFinished, currentWeeklyVersion)
+			ORDER BY weekly_version`, model.PvpBattleStateFinished, currentWeeklyVersion)
 		if err != nil {
 			return fmt.Errorf("query unsettled pvp weeks: %w", err)
 		}
@@ -617,7 +617,7 @@ func (s *SQLiteStore) SettlePvpWeeks(currentWeeklyVersion, nowMillis int64) erro
 				WHERE b.state = ?2 AND b.weekly_version = ?1
 					AND b.battle_id = (SELECT MAX(l.battle_id) FROM pvp_battles l
 						WHERE l.attacker_user_id = b.attacker_user_id AND l.state = ?2 AND l.weekly_version = ?1)`,
-				weeklyVersion, store.PvpBattleStateFinished); err != nil {
+				weeklyVersion, model.PvpBattleStateFinished); err != nil {
 				return fmt.Errorf("insert pvp weekly standings: %w", err)
 			}
 			if _, err := tx.Exec(`INSERT INTO pvp_weekly_settlements (weekly_version, settled_at) VALUES (?, ?)`,
