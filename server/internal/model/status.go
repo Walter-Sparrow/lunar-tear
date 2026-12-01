@@ -13,6 +13,22 @@ const (
 	StatusKindTypeVitality       StatusKindType = 7
 )
 
+type CostumeLevelBonusType int32
+
+const (
+	CostumeLevelBonusTypeUnknown           CostumeLevelBonusType = 0
+	CostumeLevelBonusTypeAgilityAdd        CostumeLevelBonusType = 1
+	CostumeLevelBonusTypeAgilityMultiply   CostumeLevelBonusType = 2
+	CostumeLevelBonusTypeAttackAdd         CostumeLevelBonusType = 3
+	CostumeLevelBonusTypeAttackMultiply    CostumeLevelBonusType = 4
+	CostumeLevelBonusTypeCriticalAttackAdd CostumeLevelBonusType = 5
+	CostumeLevelBonusTypeCriticalRatioAdd  CostumeLevelBonusType = 6
+	CostumeLevelBonusTypeHpAdd             CostumeLevelBonusType = 7
+	CostumeLevelBonusTypeHpMultiply        CostumeLevelBonusType = 8
+	CostumeLevelBonusTypeVitalityAdd       CostumeLevelBonusType = 9
+	CostumeLevelBonusTypeVitalityMultiply  CostumeLevelBonusType = 10
+)
+
 type CostumeAwakenEffectType int32
 
 const (

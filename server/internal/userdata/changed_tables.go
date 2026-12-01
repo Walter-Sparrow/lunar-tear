@@ -127,6 +127,8 @@ func ChangedTables(before, after *store.UserState) []string {
 	}
 	if !mapsEqualStruct(before.Costumes, after.Costumes) {
 		add("IUserCostume")
+		add("IUserCharacterCostumeLevelBonus")
+		add("IUserCostumeLevelBonusReleaseStatus")
 	}
 	if !mapsEqualStruct(before.Weapons, after.Weapons) {
 		add("IUserWeapon")
@@ -252,6 +254,8 @@ func ChangedTables(before, after *store.UserState) []string {
 	}
 	if !mapsEqualStruct(before.CostumeLotteryEffects, after.CostumeLotteryEffects) {
 		add("IUserCostumeLotteryEffect")
+		add("IUserCostumeLotteryEffectStatusUp")
+		add("IUserCostumeLotteryEffectAbility")
 	}
 	if !mapsEqualStruct(before.CostumeLotteryEffectPending, after.CostumeLotteryEffectPending) {
 		add("IUserCostumeLotteryEffectPending")
@@ -423,6 +427,14 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "userCostumeUuid", "slotNumber"}
 	case "IUserCostumeLotteryEffectPending":
 		return []string{"userId", "userCostumeUuid"}
+	case "IUserCharacterCostumeLevelBonus":
+		return []string{"userId", "characterId", "statusCalculationType"}
+	case "IUserCostumeLevelBonusReleaseStatus":
+		return []string{"userId", "costumeId"}
+	case "IUserCostumeLotteryEffectStatusUp":
+		return []string{"userId", "userCostumeUuid", "statusCalculationType"}
+	case "IUserCostumeLotteryEffectAbility":
+		return []string{"userId", "userCostumeUuid", "slotNumber"}
 	case "IUserCharacterBoard":
 		return []string{"userId", "characterBoardId"}
 	case "IUserCharacterBoardAbility":

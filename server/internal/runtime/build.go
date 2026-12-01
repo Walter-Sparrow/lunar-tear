@@ -115,6 +115,12 @@ func buildCatalogs() (*Catalogs, error) {
 	}
 	log.Printf("costume catalog loaded: %d costumes, %d materials, %d rarity curves", len(costumeCatalog.Costumes), len(costumeCatalog.Materials), len(costumeCatalog.ExpByRarity))
 
+	costumeBonusCatalog, err := masterdata.LoadCostumeBonusCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load costume bonus catalog: %w", err)
+	}
+	userdata.SetCostumeBonusCatalog(costumeBonusCatalog)
+
 	weaponCatalog, err := masterdata.LoadWeaponCatalog(materialCatalog)
 	if err != nil {
 		return nil, fmt.Errorf("load weapon catalog: %w", err)
@@ -167,6 +173,7 @@ func buildCatalogs() (*Catalogs, error) {
 		Material:          materialCatalog,
 		ConsumableItem:    consumableItemCatalog,
 		Costume:           costumeCatalog,
+		CostumeBonus:      costumeBonusCatalog,
 		Weapon:            weaponCatalog,
 		Explore:           exploreCatalog,
 		Gimmick:           gimmickCatalog,

@@ -122,11 +122,6 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(sortedPartsStatusSubRecords(user)...)
 		return s
 	})
-	registerStatic(
-		"IUserCostumeLevelBonusReleaseStatus",
-		"IUserCostumeLotteryEffectAbility",
-		"IUserCostumeLotteryEffectStatusUp",
-	)
 }
 
 func sortedCharacterRecords(user store.UserState) []map[string]any {

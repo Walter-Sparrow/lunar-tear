@@ -43,6 +43,7 @@ type Catalogs struct {
 	Material          *masterdata.MaterialCatalog
 	ConsumableItem    *masterdata.ConsumableItemCatalog
 	Costume           *masterdata.CostumeCatalog
+	CostumeBonus      *masterdata.CostumeBonusCatalog
 	Weapon            *masterdata.WeaponCatalog
 	Explore           *masterdata.ExploreCatalog
 	Gimmick           *masterdata.GimmickCatalog
