@@ -54,7 +54,7 @@ func (s *SQLiteStore) IncomingRequestUserIds(userId int64, nowMillis int64) ([]i
 	}
 	defer rows.Close()
 
-	return scanUserIds(rows)
+	return scanInt64s(rows)
 }
 
 func (s *SQLiteStore) PendingRequestCount(userId int64, nowMillis int64) (int, error) {
@@ -77,7 +77,7 @@ func (s *SQLiteStore) RecommendedUserIds(userId int64, nowMillis int64, limit in
 	}
 	defer rows.Close()
 
-	return scanUserIds(rows)
+	return scanInt64s(rows)
 }
 
 func (s *SQLiteStore) AreFriends(userId, otherUserId int64) (bool, error) {
@@ -242,7 +242,7 @@ func (s *SQLiteStore) SendCheers(userId int64, dayVersion, nowMillis int64, limi
 		if err != nil {
 			return nil, fmt.Errorf("query uncheered friends: %w", err)
 		}
-		friendUserIds, err := scanUserIds(rows)
+		friendUserIds, err := scanInt64s(rows)
 		rows.Close()
 		if err != nil {
 			return nil, err
@@ -305,7 +305,7 @@ func (s *SQLiteStore) CollectCheers(userId int64, dayVersion, nowMillis int64, l
 		if err != nil {
 			return nil, fmt.Errorf("query uncollected cheers: %w", err)
 		}
-		friendUserIds, err := scanUserIds(rows)
+		friendUserIds, err := scanInt64s(rows)
 		rows.Close()
 		if err != nil {
 			return nil, err

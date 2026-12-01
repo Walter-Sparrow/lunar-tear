@@ -156,6 +156,12 @@ func buildCatalogs() (*Catalogs, error) {
 
 	labyrinthCatalog := masterdata.LoadLabyrinthCatalog()
 
+	pvpCatalog, err := masterdata.LoadPvpCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load pvp catalog: %w", err)
+	}
+	log.Printf("pvp catalog loaded: %d seasons, %d grade groups", len(pvpCatalog.Seasons), len(pvpCatalog.GradesByGroup))
+
 	return &Catalogs{
 		GameConfig:        gameConfig,
 		Parts:             partsCatalog,
@@ -184,6 +190,7 @@ func buildCatalogs() (*Catalogs, error) {
 		BigHunt:           bigHuntCatalog,
 		Tower:             towerCatalog,
 		Labyrinth:         labyrinthCatalog,
+		Pvp:               pvpCatalog,
 		Campaign:          campaignCatalog,
 		QuestHandler:      questHandler,
 		GachaHandler:      gachaHandler,

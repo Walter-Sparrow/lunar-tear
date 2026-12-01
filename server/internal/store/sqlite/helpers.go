@@ -98,17 +98,17 @@ func queryByUserId[V any](db *sql.DB, query string, args ...any) (map[int64]V, e
 	return values, rows.Err()
 }
 
-func scanUserIds(rows *sql.Rows) ([]int64, error) {
-	userIds := []int64{}
+func scanInt64s(rows *sql.Rows) ([]int64, error) {
+	values := []int64{}
 	for rows.Next() {
-		var userId int64
-		if err := rows.Scan(&userId); err != nil {
-			return nil, fmt.Errorf("scan user id: %w", err)
+		var value int64
+		if err := rows.Scan(&value); err != nil {
+			return nil, fmt.Errorf("scan int64: %w", err)
 		}
-		userIds = append(userIds, userId)
+		values = append(values, value)
 	}
 
-	return userIds, rows.Err()
+	return values, rows.Err()
 }
 
 func inClause(ids []int64) (string, []any) {

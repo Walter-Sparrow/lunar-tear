@@ -54,6 +54,7 @@ type Catalogs struct {
 	BigHunt           *masterdata.BigHuntCatalog
 	Tower             *masterdata.TowerCatalog
 	Labyrinth         *masterdata.LabyrinthCatalog
+	Pvp               *masterdata.PvpCatalog
 	Campaign          *campaign.Catalog
 
 	QuestHandler *questflow.QuestHandler
