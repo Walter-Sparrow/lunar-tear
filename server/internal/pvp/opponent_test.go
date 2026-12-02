@@ -45,7 +45,7 @@ func abilityLevels(groupId int32, details ...int32) []masterdata.EntityMAbilityL
 }
 
 func testCatalogs() OpponentCatalogs {
-	return OpponentCatalogs{
+	cat := OpponentCatalogs{
 		Opponent: &masterdata.PvpOpponentCatalog{
 			AbilityLevelGroupIds: map[int32]int32{abilityOk: 1, abilityNoDetail: 2, abilityFromLevel3: 3},
 			AbilityLevels: map[int32][]masterdata.EntityMAbilityLevelGroup{
@@ -164,6 +164,24 @@ func testCatalogs() OpponentCatalogs {
 			PartsStatusMainById: map[int32]masterdata.PartsStatusMainDef{mainStatusOk: {}},
 		},
 		Companion: &masterdata.CompanionCatalog{CompanionById: map[int32]masterdata.EntityMCompanion{1: {CompanionId: 1}}},
+	}
+	cat.DeckPower = testDeckPower(cat)
+
+	return cat
+}
+
+func testDeckPower(cat OpponentCatalogs) *masterdata.DeckPowerCatalog {
+	return &masterdata.DeckPowerCatalog{
+		Costume:   cat.Costume,
+		Weapon:    cat.Weapon,
+		Companion: cat.Companion,
+		Parts:     cat.Parts,
+		Opponent:  cat.Opponent,
+		Constants: map[model.PowerCalculationConstantValueType]int32{model.PowerCalculationConstantValueTypeCostumeHpCoefficient: 1000},
+		CostumeStatus: map[int32]masterdata.StatusFormulas{
+			costumeA: {Hp: masterdata.StatusFormula{Base: 10}},
+			costumeB: {Hp: masterdata.StatusFormula{Base: 30}},
+		},
 	}
 }
 
@@ -506,42 +524,62 @@ func TestDefenseDeckChoice(t *testing.T) {
 	}
 }
 
+func TestReferenceDeck(t *testing.T) {
+	questKey := store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: 1}
+
+	t.Run("a usable defense deck is the reference", func(t *testing.T) {
+		user := newUser()
+		putDeck(&user, pvpDeck1, addSlot(&user, "pvp", costumeA, weaponMain))
+		putDeck(&user, questKey, addSlot(&user, "quest", costumeA, weaponMain))
+
+		if key, ok := ReferenceDeck(user); !ok || key != pvpDeck1 {
+			t.Errorf("ReferenceDeck = %v, %v, want PvP deck 1", key, ok)
+		}
+	})
+	t.Run("quest deck 1 stands in without a usable PvP deck", func(t *testing.T) {
+		user := newUser()
+		putDeck(&user, pvpDeck1, addSlot(&user, "pvp", costumeA, 0))
+		putDeck(&user, questKey, addSlot(&user, "quest", costumeA, weaponMain))
+
+		if key, ok := ReferenceDeck(user); !ok || key != questKey {
+			t.Errorf("ReferenceDeck = %v, %v, want quest deck 1", key, ok)
+		}
+	})
+	t.Run("nothing usable", func(t *testing.T) {
+		user := newUser()
+		putDeck(&user, questKey, addSlot(&user, "quest", costumeA, 0))
+
+		if key, ok := ReferenceDeck(user); ok {
+			t.Errorf("ReferenceDeck = %v, true, want none", key)
+		}
+	})
+}
+
 func TestOpponentCard(t *testing.T) {
-	tests := []struct {
-		name      string
-		powers    [3]int32
-		wantBest  int32
-		wantAttrs []int32
-	}{
-		{"highest stored power wins", [3]int32{10, 30, 20}, costumeB, []int32{2, 4, 2}},
-		{"tie goes to the first sent slot", [3]int32{20, 20, 5}, costumeA, []int32{2, 4, 2}},
-		{"no stored power picks the first sent slot", [3]int32{}, costumeA, []int32{2, 4, 2}},
+	user := newUser()
+	uuids := []string{
+		addSlot(&user, "a", costumeA, weaponMain),
+		addSlot(&user, "b", costumeB, weaponOther),
+		addSlot(&user, "c", costumeA, weaponMain),
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			user := newUser()
-			uuids := []string{
-				addSlot(&user, "a", costumeA, weaponMain),
-				addSlot(&user, "b", costumeB, weaponOther),
-				addSlot(&user, "c", costumeA, weaponMain),
-			}
-			for i, uuid := range uuids {
-				character := user.DeckCharacters[uuid]
-				character.Power = tt.powers[i]
-				user.DeckCharacters[uuid] = character
-			}
-			putDeck(&user, pvpDeck1, uuids...)
-			deck := user.Decks[pvpDeck1]
-			deck.Power = 777
-			user.Decks[pvpDeck1] = deck
+	putDeck(&user, pvpDeck1, uuids...)
 
-			card, ok := OpponentCardOf(user, pvpDeck1, testCatalogs())
+	card, ok := OpponentCardOf(user, pvpDeck1, testCatalogs())
 
-			if !ok || card.DeckPower != 777 || card.MostPowerfulCostumeId != tt.wantBest ||
-				!slices.Equal(card.MainWeaponAttributeTypes, tt.wantAttrs) || !slices.Equal(card.CostumeIds, []int32{costumeA, costumeB, costumeA}) {
-				t.Errorf("card = %+v, %v", card, ok)
-			}
-		})
+	if !ok || card.DeckPower != 50 || card.MostPowerfulCostumeId != costumeB ||
+		!slices.Equal(card.MainWeaponAttributeTypes, []int32{2, 4, 2}) || !slices.Equal(card.CostumeIds, []int32{costumeA, costumeB, costumeA}) {
+		t.Errorf("card = %+v, %v, want the computed force and the strongest costume", card, ok)
+	}
+}
+
+func TestOpponentCardTieGoesToTheFirstSentSlot(t *testing.T) {
+	user := newUser()
+	putDeck(&user, pvpDeck1, addSlot(&user, "a", costumeA, weaponMain), addSlot(&user, "c", costumeA, weaponMain))
+
+	card, ok := OpponentCardOf(user, pvpDeck1, testCatalogs())
+
+	if !ok || card.DeckPower != 20 || card.MostPowerfulCostumeId != costumeA {
+		t.Errorf("card = %+v, %v, want force 20 and the first slot's costume", card, ok)
 	}
 }
 

@@ -114,6 +114,8 @@ func botCatalogs() (OpponentCatalogs, map[int32]int32) {
 		costumeS:   weaponChainS,
 	}
 
+	cat.DeckPower = testDeckPower(cat)
+
 	return cat, pairings
 }
 
@@ -192,7 +194,7 @@ func threeSlotReference(cat OpponentCatalogs) []*pb.PvpDeckCharacter {
 }
 
 func generate(cat OpponentCatalogs, pairings map[int32]int32, reference []*pb.PvpDeckCharacter, count int, seed int64) []Bot {
-	req := BotRequest{Reference: reference, DeckPower: 10000, Level: 50, Points: 20000, Count: count}
+	req := BotRequest{Reference: reference, Level: 50, Points: 20000, Count: count}
 
 	return GenerateBots(req, cat, pairings, rand.New(rand.NewSource(seed)))
 }
@@ -330,7 +332,7 @@ func TestBotWeaponSkillsAndAbilitiesComeFromTheBotWeapon(t *testing.T) {
 	cat, pairings := botCatalogs()
 	reference := []*pb.PvpDeckCharacter{referenceSlot(cat, costumeS, weaponChainSS1+2)}
 
-	main := generate(cat, pairings, reference, 1, 1)[0].Deck[0].MainWeapon
+	main := generate(cat, pairings, reference, 3, 1)[2].Deck[0].MainWeapon
 
 	if len(main.WeaponSkill) != 2 || main.WeaponSkill[0].SkillId != 701 || main.WeaponSkill[0].Level != 7 || main.WeaponSkill[1].SkillId != 702 || main.WeaponSkill[1].Level != 1 {
 		t.Errorf("skills = %v, want the bot weapon's skill ids with the reference slot levels", main.WeaponSkill)
@@ -425,41 +427,39 @@ func TestBotLevelsAndStatusUpsScaleByTier(t *testing.T) {
 	}
 }
 
-func TestBotPointsPowerAndCountPerTier(t *testing.T) {
+func TestBotPointsAndCountPerTier(t *testing.T) {
 	tests := []struct {
 		name       string
 		points     int32
 		count      int
 		wantPoints []int32
-		wantPower  []int32
 	}{
-		{"three bots", 1000, 3, []int32{712, 856, 1000}, []int32{8000, 9000, 10000}},
-		{"two bots are the two strongest tiers", 1000, 2, []int32{856, 1000}, []int32{9000, 10000}},
-		{"one bot is an even match", 1000, 1, []int32{1000}, []int32{10000}},
-		{"points never go below zero", 200, 3, []int32{0, 56, 200}, []int32{8000, 9000, 10000}},
-		{"nothing wanted", 1000, 0, nil, nil},
-		{"more than three are capped", 1000, 5, []int32{712, 856, 1000}, []int32{8000, 9000, 10000}},
+		{"three bots", 1000, 3, []int32{712, 856, 1000}},
+		{"two bots are the two weakest tiers", 1000, 2, []int32{712, 856}},
+		{"one bot is the weakest tier", 1000, 1, []int32{712}},
+		{"points never go below zero", 200, 3, []int32{0, 56, 200}},
+		{"nothing wanted", 1000, 0, nil},
+		{"more than three are capped", 1000, 5, []int32{712, 856, 1000}},
 	}
 
 	cat, pairings := botCatalogs()
 	reference := threeSlotReference(cat)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := BotRequest{Reference: reference, DeckPower: 10000, Level: 50, Points: tt.points, Count: tt.count}
+			req := BotRequest{Reference: reference, Level: 50, Points: tt.points, Count: tt.count}
 			bots := GenerateBots(req, cat, pairings, rand.New(rand.NewSource(1)))
 
-			var points, power []int32
+			var points []int32
 			names := map[string]bool{}
 			for _, bot := range bots {
 				points = append(points, bot.Points)
-				power = append(power, bot.Card.DeckPower)
 				names[bot.Name] = true
 				if bot.Level != 50 || !slices.Contains(botNames, bot.Name) {
 					t.Errorf("bot %q level %d, want the player's level and a name from the list", bot.Name, bot.Level)
 				}
 			}
-			if !slices.Equal(points, tt.wantPoints) || !slices.Equal(power, tt.wantPower) {
-				t.Errorf("points %v power %v, want %v and %v", points, power, tt.wantPoints, tt.wantPower)
+			if !slices.Equal(points, tt.wantPoints) {
+				t.Errorf("points %v, want %v", points, tt.wantPoints)
 			}
 			if len(names) != len(bots) {
 				t.Errorf("names = %v, want them all different", names)
@@ -479,7 +479,7 @@ func TestBotNamesSkipTheNamesOfRealOpponents(t *testing.T) {
 		}
 	}
 
-	req := BotRequest{Reference: threeSlotReference(cat), DeckPower: 10000, Level: 50, Points: 1000, Count: 3, TakenNames: taken}
+	req := BotRequest{Reference: threeSlotReference(cat), Level: 50, Points: 1000, Count: 3, TakenNames: taken}
 	bots := GenerateBots(req, cat, pairings, rand.New(rand.NewSource(1)))
 
 	var names []string

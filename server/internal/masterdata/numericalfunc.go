@@ -30,20 +30,28 @@ func (f NumericalFunc) Evaluate(value int32) int32 {
 			}
 		}
 		return result * p[0]
+	case model.NumericalFunctionTypeDuplexLinear:
+		return f.EvaluateDuplex(value, 0)
 	case model.NumericalFunctionTypeLinearPermil:
-		return p[0]*value/1000 + p[1]
+		return permil(p[0], value) + p[1]
 	case model.NumericalFunctionTypePolynomialThird:
 		return p[3] + (p[2]+(p[1]+p[0]*value)*value)*value
 	case model.NumericalFunctionTypePolynomialThirdPermil:
-		return p[0]*value*value*value/1000 +
-			p[1]*value*value/1000 +
-			p[2]*value/1000 +
-			p[3]
+		square := value * value
+		return permil(p[0], square*value) + permil(p[1], square) + permil(p[2], value) + p[3]
 	case model.NumericalFunctionTypePartsMainOption:
-		return p[0]*value/1000 + p[1]
+		return permil(p[0], min(max(value-1, 0), 13)) + p[1]*min(max(value-14, 0), 1)
 	default:
 		return 0
 	}
+}
+
+func (f NumericalFunc) EvaluateDuplex(first, second int32) int32 {
+	return f.Params[0]*first + f.Params[1]*second
+}
+
+func permil(a, b int32) int32 {
+	return int32(int64(a) * int64(b) / 1000)
 }
 
 type FunctionResolver struct {

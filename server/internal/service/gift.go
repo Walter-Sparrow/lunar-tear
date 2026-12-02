@@ -10,8 +10,10 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 
+	"github.com/google/uuid"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -24,6 +26,23 @@ type GiftServiceServer struct {
 
 func NewGiftServiceServer(users store.UserRepository, sessions store.SessionRepository) *GiftServiceServer {
 	return &GiftServiceServer{users: users, sessions: sessions}
+}
+
+const giftLifetime = 30 * 24 * time.Hour
+
+func addGift(user *store.UserState, possessionType, possessionId, count int32, textId model.GiftTextId, nowMillis int64) {
+	user.Gifts.NotReceived = append(user.Gifts.NotReceived, store.NotReceivedGiftState{
+		GiftCommon: store.GiftCommonState{
+			PossessionType:        possessionType,
+			PossessionId:          possessionId,
+			Count:                 count,
+			GrantDatetime:         nowMillis,
+			DescriptionGiftTextId: int32(textId),
+		},
+		ExpirationDatetime: nowMillis + giftLifetime.Milliseconds(),
+		UserGiftUuid:       uuid.New().String(),
+	})
+	user.Notifications.GiftNotReceiveCount = int32(len(user.Gifts.NotReceived))
 }
 
 func (s *GiftServiceServer) ReceiveGift(ctx context.Context, req *pb.ReceiveGiftRequest) (*pb.ReceiveGiftResponse, error) {

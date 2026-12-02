@@ -12,6 +12,8 @@ import (
 	"lunar-tear/server/internal/model"
 )
 
+const PlaceholderDeckPower int32 = 100
+
 func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
 	switch priceType {
 	case model.PriceTypeConsumableItem:
@@ -444,14 +446,14 @@ func EnsureDefaultDeck(user *UserState, nowMillis int64) {
 		UserDeckNumber:          1,
 		UserDeckCharacterUuid01: dcUuid,
 		Name:                    "Deck 1",
-		Power:                   100,
+		Power:                   PlaceholderDeckPower,
 		LatestVersion:           nowMillis,
 	}
 
 	if _, exists := user.DeckTypeNotes[model.DeckTypeQuest]; !exists {
 		user.DeckTypeNotes[model.DeckTypeQuest] = DeckTypeNoteState{
 			DeckType:      model.DeckTypeQuest,
-			MaxDeckPower:  100,
+			MaxDeckPower:  PlaceholderDeckPower,
 			LatestVersion: nowMillis,
 		}
 	}
@@ -478,7 +480,7 @@ func ApplyDeckReplacement(user *UserState, deckType model.DeckType, userDeckNumb
 		deck.Name = fmt.Sprintf("Deck %d", userDeckNumber)
 	}
 	if deck.Power == 0 {
-		deck.Power = 100
+		deck.Power = PlaceholderDeckPower
 	}
 
 	for _, oldUuid := range []string{deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03} {

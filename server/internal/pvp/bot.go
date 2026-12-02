@@ -10,6 +10,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/costumebonus"
+	"lunar-tear/server/internal/deckpower"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
@@ -40,7 +41,6 @@ var botTiers = []botTier{
 
 type BotRequest struct {
 	Reference  []*pb.PvpDeckCharacter
-	DeckPower  int32
 	Level      int32
 	Points     int32
 	Count      int
@@ -82,7 +82,7 @@ func GenerateBots(req BotRequest, cat OpponentCatalogs, pairings map[int32]int32
 	freeNames := freeBotNames(req.TakenNames)
 
 	var bots []Bot
-	for _, tier := range botTiers[len(botTiers)-count:] {
+	for _, tier := range botTiers[:count] {
 		deck := botDeck(req.Reference, tier, pool, rng, cat)
 		if len(deck) == 0 {
 			continue
@@ -93,7 +93,7 @@ func GenerateBots(req BotRequest, cat OpponentCatalogs, pairings map[int32]int32
 			Level:  req.Level,
 			Points: max(req.Points-tier.pointsGap, 0),
 			Deck:   deck,
-			Card:   botCard(deck, tier.scale(req.DeckPower), cat),
+			Card:   botCard(deck, cat),
 		})
 	}
 
@@ -384,15 +384,16 @@ func scaleStatusUps[T statusUpRow](rows []T, tier botTier, build func(model.Stat
 	return scaled
 }
 
-func botCard(deck []*pb.PvpDeckCharacter, displayedPower int32, cat OpponentCatalogs) OpponentCard {
-	card := OpponentCard{DeckPower: displayedPower}
+func botCard(deck []*pb.PvpDeckCharacter, cat OpponentCatalogs) OpponentCard {
+	force := deckpower.Calculate(deck, cat.DeckPower)
+	card := OpponentCard{DeckPower: force.Total}
 
-	var highestLevel int32
+	var highestPower int32
 	for i, slot := range deck {
 		card.MainWeaponAttributeTypes = append(card.MainWeaponAttributeTypes, cat.Weapon.Weapons[slot.MainWeapon.WeaponId].AttributeType)
 		card.CostumeIds = append(card.CostumeIds, slot.Costume.CostumeId)
-		if i == 0 || slot.Costume.Level > highestLevel {
-			highestLevel = slot.Costume.Level
+		if i == 0 || force.Characters[i] > highestPower {
+			highestPower = force.Characters[i]
 			card.MostPowerfulCostumeId = slot.Costume.CostumeId
 		}
 	}

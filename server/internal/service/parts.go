@@ -238,7 +238,7 @@ func grantPartsSubStatuses(catalog *masterdata.PartsCatalog, user *store.UserSta
 
 		statusValue := def.StatusChangeInitialValue
 		if f, ok := catalog.FuncResolver.Resolve(def.StatusNumericalFunctionId); ok {
-			statusValue = f.Evaluate(part.Level)
+			statusValue = subStatusValue(f, part.Level)
 		}
 
 		user.PartsStatusSubs[key] = store.PartsStatusSubState{
@@ -254,6 +254,16 @@ func grantPartsSubStatuses(catalog *masterdata.PartsCatalog, user *store.UserSta
 		log.Printf("[PartsService] Enhance: granted sub-status slot=%d lotteryId=%d kind=%d calc=%d val=%d",
 			statusIndex, pick, def.StatusKindType, def.StatusCalculationType, statusValue)
 	}
+}
+
+// Sub-status values of the original server are not reproduced yet (they are not the
+// main-option curve the client evaluates), so this keeps the approximation in use so far.
+func subStatusValue(f masterdata.NumericalFunc, level int32) int32 {
+	if f.Type != model.NumericalFunctionTypePartsMainOption {
+		return f.Evaluate(level)
+	}
+
+	return f.Params[0]*level/1000 + f.Params[1]
 }
 
 func (s *PartsServiceServer) ReplacePreset(ctx context.Context, req *pb.PartsReplacePresetRequest) (*pb.PartsReplacePresetResponse, error) {

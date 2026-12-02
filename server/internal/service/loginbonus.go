@@ -4,15 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"time"
 
-	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 
@@ -53,17 +52,8 @@ func (s *LoginBonusServiceServer) ReceiveStamp(ctx context.Context, req *emptypb
 
 	s.users.UpdateUser(userId, func(u *store.UserState) {
 		now := gametime.NowMillis()
-		u.Gifts.NotReceived = append(u.Gifts.NotReceived, store.NotReceivedGiftState{
-			GiftCommon: store.GiftCommonState{
-				PossessionType: reward.PossessionType,
-				PossessionId:   reward.PossessionId,
-				Count:          reward.Count,
-				GrantDatetime:  now,
-			},
-			ExpirationDatetime: now + int64(30*24*time.Hour/time.Millisecond),
-			UserGiftUuid:       uuid.New().String(),
-		})
-		u.Notifications.GiftNotReceiveCount = int32(len(u.Gifts.NotReceived))
+		addGift(u, reward.PossessionType, reward.PossessionId, reward.Count, model.GiftTextIdLoginBonus, now)
+
 		u.LoginBonus.CurrentPageNumber = nextPage
 		u.LoginBonus.CurrentStampNumber = nextStamp
 		u.LoginBonus.LatestRewardReceiveDatetime = now

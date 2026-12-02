@@ -6,6 +6,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/costumebonus"
+	"lunar-tear/server/internal/deckpower"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
@@ -18,6 +19,7 @@ type OpponentCatalogs struct {
 	Weapon       *masterdata.WeaponCatalog
 	Parts        *masterdata.PartsCatalog
 	Companion    *masterdata.CompanionCatalog
+	DeckPower    *masterdata.DeckPowerCatalog
 }
 
 type OpponentCard struct {
@@ -109,14 +111,15 @@ func OpponentCardOf(user store.UserState, key store.DeckKey, cat OpponentCatalog
 		return OpponentCard{}, false
 	}
 
-	card := OpponentCard{DeckPower: user.Decks[key].Power}
+	force := deckpower.Calculate(OpponentDeck(user, key, cat), cat.DeckPower)
+	card := OpponentCard{DeckPower: force.Total}
 
 	var highestPower int32
 	for i, slot := range slots {
 		card.MainWeaponAttributeTypes = append(card.MainWeaponAttributeTypes, slot.weaponMaster.AttributeType)
 		card.CostumeIds = append(card.CostumeIds, slot.costume.CostumeId)
-		if i == 0 || slot.character.Power > highestPower {
-			highestPower = slot.character.Power
+		if i == 0 || force.Characters[i] > highestPower {
+			highestPower = force.Characters[i]
 			card.MostPowerfulCostumeId = slot.costume.CostumeId
 		}
 	}

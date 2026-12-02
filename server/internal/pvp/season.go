@@ -28,6 +28,37 @@ func SeasonAt(seasons []masterdata.EntityMPvpSeason, atMillis int64) (masterdata
 	return found, ok
 }
 
+func SeasonAtOrBefore(seasons []masterdata.EntityMPvpSeason, atMillis int64) (masterdata.EntityMPvpSeason, bool) {
+	if season, ok := SeasonAt(seasons, atMillis); ok {
+		return season, true
+	}
+
+	var found masterdata.EntityMPvpSeason
+	ok := false
+
+	for _, season := range seasons {
+		if season.IsInvalid || season.SeasonStartDatetime > atMillis {
+			continue
+		}
+		if !ok || season.SeasonStartDatetime > found.SeasonStartDatetime {
+			found = season
+			ok = true
+		}
+	}
+
+	return found, ok
+}
+
+func SeasonById(seasons []masterdata.EntityMPvpSeason, seasonId int32) (masterdata.EntityMPvpSeason, bool) {
+	for _, season := range seasons {
+		if season.PvpSeasonId == seasonId {
+			return season, true
+		}
+	}
+
+	return masterdata.EntityMPvpSeason{}, false
+}
+
 func SeasonOfWeek(seasons []masterdata.EntityMPvpSeason, atMillis int64) (masterdata.EntityMPvpSeason, bool) {
 	weekStart := gametime.WeeklyVersion(atMillis)
 

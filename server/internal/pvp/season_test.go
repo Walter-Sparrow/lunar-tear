@@ -44,6 +44,32 @@ func TestSeasonAt(t *testing.T) {
 	}
 }
 
+func TestSeasonAtOrBefore(t *testing.T) {
+	invalid := season(3, 300, 1000)
+	invalid.IsInvalid = true
+
+	tests := []struct {
+		name    string
+		seasons []masterdata.EntityMPvpSeason
+		at      int64
+		want    int32
+	}{
+		{"active season wins", []masterdata.EntityMPvpSeason{season(1, 100, 200), season(2, 150, 1000)}, 180, 2},
+		{"gap falls back to the season that ended last", []masterdata.EntityMPvpSeason{season(1, 100, 200), season(2, 300, 400)}, 250, 1},
+		{"after the last row", []masterdata.EntityMPvpSeason{season(1, 100, 200), season(2, 300, 400)}, 500, 2},
+		{"invalid rows are skipped", []masterdata.EntityMPvpSeason{season(1, 100, 200), invalid}, 500, 1},
+		{"before the first row", []masterdata.EntityMPvpSeason{season(1, 100, 200)}, 50, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := SeasonAtOrBefore(tt.seasons, tt.at)
+			if ok != (tt.want != 0) || got.PvpSeasonId != tt.want {
+				t.Errorf("SeasonAtOrBefore = %d, %v, want %d", got.PvpSeasonId, ok, tt.want)
+			}
+		})
+	}
+}
+
 func TestSeasonOfWeek(t *testing.T) {
 	monday := ms(2026, time.June, 1, 8)
 	wednesday := ms(2026, time.June, 3, 8)

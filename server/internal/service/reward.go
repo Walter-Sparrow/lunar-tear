@@ -18,14 +18,17 @@ type RewardServiceServer struct {
 	users    store.UserRepository
 	sessions store.SessionRepository
 	holder   *runtime.Holder
+	arena    store.PvpRepository
+	clock    arenaClock
 }
 
 func NewRewardServiceServer(
 	users store.UserRepository,
 	sessions store.SessionRepository,
 	holder *runtime.Holder,
+	arena store.PvpRepository,
 ) *RewardServiceServer {
-	return &RewardServiceServer{users: users, sessions: sessions, holder: holder}
+	return &RewardServiceServer{users: users, sessions: sessions, holder: holder, arena: arena, clock: newArenaClock(users, holder, arena)}
 }
 
 func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *emptypb.Empty) (*pb.ReceiveBigHuntRewardResponse, error) {
@@ -137,13 +140,6 @@ func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *empty
 		WeeklyScoreReward:           weeklyRewards,
 		IsReceivedWeeklyScoreReward: isReceived,
 		LastWeekWeeklyScoreReward:   []*pb.BigHuntReward{},
-	}, nil
-}
-
-func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.Empty) (*pb.ReceivePvpRewardResponse, error) {
-	log.Printf("[RewardService] ReceivePvpReward (stub)")
-	return &pb.ReceivePvpRewardResponse{
-		DiffUserData: map[string]*pb.DiffData{},
 	}, nil
 }
 

@@ -29,15 +29,19 @@ type UserServiceServer struct {
 	sessions   store.SessionRepository
 	holder     *runtime.Holder
 	friends    store.FriendRepository
+	arena      store.PvpRepository
+	loginSteps []LoginStep
 	authURL    string
 	noRegister bool
 }
 
-func NewUserServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder, friends store.FriendRepository, authURL string, noRegister bool) *UserServiceServer {
+type LoginStep func(userId int64) error
+
+func NewUserServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder, friends store.FriendRepository, arena store.PvpRepository, authURL string, noRegister bool, loginSteps ...LoginStep) *UserServiceServer {
 	if authURL != "" && !strings.Contains(authURL, "://") {
 		authURL = "http://" + authURL
 	}
-	return &UserServiceServer{users: users, sessions: sessions, holder: holder, friends: friends, authURL: authURL, noRegister: noRegister}
+	return &UserServiceServer{users: users, sessions: sessions, holder: holder, friends: friends, arena: arena, loginSteps: loginSteps, authURL: authURL, noRegister: noRegister}
 }
 
 func (s *UserServiceServer) RegisterUser(ctx context.Context, req *pb.RegisterUserRequest) (*pb.RegisterUserResponse, error) {
@@ -80,6 +84,12 @@ func (s *UserServiceServer) Auth(ctx context.Context, req *pb.AuthUserRequest) (
 	})
 	if err != nil {
 		return nil, fmt.Errorf("record login: %w", err)
+	}
+
+	for _, step := range s.loginSteps {
+		if err := step(session.UserId); err != nil {
+			log.Printf("[UserService] Auth: login step: %v", err)
+		}
 	}
 
 	return &pb.AuthUserResponse{
@@ -159,6 +169,16 @@ func (s *UserServiceServer) SetUserFavoriteCostumeId(ctx context.Context, req *p
 func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserProfileRequest) (*pb.GetUserProfileResponse, error) {
 	log.Printf("[UserService] GetUserProfile: playerId=%d", req.PlayerId)
 
+	if req.PlayerId > store.PvpBotIdBase {
+		profile, ok, err := s.botProfile(req.PlayerId)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return profile, nil
+		}
+	}
+
 	callerUserId := CurrentUserId(ctx, s.users, s.sessions)
 	userId := callerUserId
 	if req.PlayerId != 0 {
@@ -210,6 +230,11 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
 		}
 	}
 
+	pvpInfo, err := s.pvpInfoOf(userId)
+	if err != nil {
+		return nil, err
+	}
+
 	return &pb.GetUserProfileResponse{
 		Level:             user.Status.Level,
 		Name:              user.Profile.Name,
@@ -220,7 +245,7 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
 			Power:         deckPower,
 			DeckCharacter: deckCharacters,
 		},
-		PvpInfo: &pb.ProfilePvpInfo{},
+		PvpInfo: pvpInfo,
 		GamePlayHistory: &pb.GamePlayHistory{
 			HistoryItem:              []*pb.PlayHistoryItem{},
 			HistoryCategoryGraphItem: []*pb.PlayHistoryCategoryGraphItem{},

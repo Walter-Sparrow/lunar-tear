@@ -56,6 +56,7 @@ type Catalogs struct {
 	Labyrinth         *masterdata.LabyrinthCatalog
 	Pvp               *masterdata.PvpCatalog
 	PvpOpponent       *masterdata.PvpOpponentCatalog
+	DeckPower         *masterdata.DeckPowerCatalog
 	Campaign          *campaign.Catalog
 
 	QuestHandler *questflow.QuestHandler

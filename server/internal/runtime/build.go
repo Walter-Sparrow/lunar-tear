@@ -167,6 +167,11 @@ func buildCatalogs() (*Catalogs, error) {
 		return nil, fmt.Errorf("load pvp opponent catalog: %w", err)
 	}
 
+	deckPowerCatalog, err := masterdata.LoadDeckPowerCatalog(costumeCatalog, weaponCatalog, companionCatalog, partsCatalog, pvpOpponentCatalog)
+	if err != nil {
+		return nil, fmt.Errorf("load deck power catalog: %w", err)
+	}
+
 	return &Catalogs{
 		GameConfig:        gameConfig,
 		Parts:             partsCatalog,
@@ -197,6 +202,7 @@ func buildCatalogs() (*Catalogs, error) {
 		Labyrinth:         labyrinthCatalog,
 		Pvp:               pvpCatalog,
 		PvpOpponent:       pvpOpponentCatalog,
+		DeckPower:         deckPowerCatalog,
 		Campaign:          campaignCatalog,
 		QuestHandler:      questHandler,
 		GachaHandler:      gachaHandler,

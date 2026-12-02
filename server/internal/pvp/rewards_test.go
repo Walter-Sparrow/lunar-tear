@@ -89,8 +89,12 @@ func TestWeeklyGradeRewards(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := WeeklyGradeRewards(catalog, 2, tt.points); len(got) != tt.want {
-				t.Errorf("WeeklyGradeRewards = %d rows, want %d", len(got), tt.want)
+			got, ok := WeeklyGradeRewards(catalog, 2, tt.points)
+			if len(got.Rewards) != tt.want || ok != (tt.want != 0) {
+				t.Errorf("WeeklyGradeRewards = %d rows, %v, want %d", len(got.Rewards), ok, tt.want)
+			}
+			if ok && got.RewardGroupId != 27 {
+				t.Errorf("reward group = %d, want 27", got.RewardGroupId)
 			}
 		})
 	}
@@ -157,6 +161,83 @@ func TestRankRewards(t *testing.T) {
 			}
 			if ok && (len(got.Rewards) != 1 || got.Rewards[0].Count != tt.wantPosition) {
 				t.Errorf("rewards = %+v, want the rows of bucket %d", got.Rewards, tt.wantPosition)
+			}
+		})
+	}
+}
+
+func TestParseRankGiftText(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want masterdata.RankGiftText
+		ok   bool
+	}{
+		{"season single rank", "Earned for achieving Arena Rank 1", masterdata.RankGiftText{Range: masterdata.RankRange{From: 1, To: 1}}, true},
+		{"season range", "Earned for achieving Arena Rank 4-10", masterdata.RankGiftText{Range: masterdata.RankRange{From: 4, To: 10}}, true},
+		{"season open end", "Earned for achieving Arena Rank 50001 or lower", masterdata.RankGiftText{Range: masterdata.RankRange{From: 50001}}, true},
+		{"weekly range", "Earned for achieving Arena Weekly Rank 1-100", masterdata.RankGiftText{Weekly: true, Range: masterdata.RankRange{From: 1, To: 100}}, true},
+		{"weekly open end", "Earned for achieving Arena Weekly Rank 3001 or lower", masterdata.RankGiftText{Weekly: true, Range: masterdata.RankRange{From: 3001}}, true},
+		{"weekly rewards text", "Earned from Arena weekly rewards.", masterdata.RankGiftText{}, false},
+		{"unrelated text", "Earned for achieving Tower Rank 1", masterdata.RankGiftText{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := masterdata.ParseRankGiftText(tt.text)
+			if ok != tt.ok || got != tt.want {
+				t.Errorf("ParseRankGiftText = %+v, %v, want %+v, %v", got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}
+
+func TestRankRewardGiftText(t *testing.T) {
+	weeklyBuckets, weeklyRewards := rankCatalog([]int32{1, 101, 201})
+	seasonBuckets, seasonRewards := rankCatalog([]int32{1, 2, 4, 11})
+	catalog := &masterdata.PvpCatalog{
+		WeeklyRankBuckets: map[int32][]masterdata.PvpRankBucket{1: weeklyBuckets},
+		WeeklyRankRewards: weeklyRewards,
+		SeasonRankBuckets: map[int32][]masterdata.PvpRankBucket{4: seasonBuckets},
+		SeasonRankRewards: seasonRewards,
+		WeeklyRankGiftTextIds: map[masterdata.RankRange]int32{
+			{From: 1, To: 100}:   3101,
+			{From: 101, To: 200}: 3102,
+			{From: 201}:          3103,
+		},
+		SeasonRankGiftTextIds: map[masterdata.RankRange]int32{
+			{From: 1, To: 1}:  3001,
+			{From: 4, To: 10}: 3004,
+			{From: 11}:        3005,
+		},
+	}
+	row := masterdata.EntityMPvpSeason{PvpWeeklyRankRewardRankGroupId: 1, PvpSeasonRankRewardRankGroupId: 4}
+
+	tests := []struct {
+		name          string
+		weekly        bool
+		rank          int32
+		wantGiftText  model.GiftTextId
+		wantRewardGrp int32
+	}{
+		{"weekly first bucket", true, 50, 3101, 1},
+		{"weekly middle bucket", true, 150, 3102, 2},
+		{"weekly open-ended bucket", true, 5000, 3103, 3},
+		{"season single-rank bucket", false, 1, 3001, 1},
+		{"season range without a text falls back", false, 2, model.GiftTextIdArenaRanking, 2},
+		{"season wide bucket", false, 7, 3004, 3},
+		{"season open-ended bucket", false, 12000, 3005, 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got RankReward
+			if tt.weekly {
+				got, _ = WeeklyRankReward(catalog, row, tt.rank)
+			} else {
+				got, _ = SeasonRankReward(catalog, row, tt.rank)
+			}
+
+			if got.GiftTextId != tt.wantGiftText || got.RewardGroupId != tt.wantRewardGrp {
+				t.Errorf("gift text %d, reward group %d, want %d, %d", got.GiftTextId, got.RewardGroupId, tt.wantGiftText, tt.wantRewardGrp)
 			}
 		})
 	}

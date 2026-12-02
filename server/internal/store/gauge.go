@@ -2,6 +2,8 @@ package store
 
 import "lunar-tear/server/internal/model"
 
+const gaugeMilliPerUnit int32 = 1000
+
 func settleGauge(value *int32, updateDatetime *int64, maxMillis int32, recoverySecond int64, nowMillis int64) {
 	stored := int64(*value)
 	maxMilli := int64(maxMillis)
@@ -21,7 +23,7 @@ func settleGauge(value *int32, updateDatetime *int64, maxMillis int32, recoveryS
 
 func consumeGauge(value *int32, updateDatetime *int64, costUnits int32, maxMillis int32, recoverySecond int64, nowMillis int64) {
 	settleGauge(value, updateDatetime, maxMillis, recoverySecond, nowMillis)
-	*value = max(*value-costUnits*1000, 0)
+	*value = max(*value-costUnits*gaugeMilliPerUnit, 0)
 	*updateDatetime = nowMillis
 }
 

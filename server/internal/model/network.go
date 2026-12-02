@@ -25,5 +25,7 @@ const (
 	NetworkMessageCodeCheerAlreadyReceived     NetworkMessageCode = 204007
 	NetworkMessageCodeFriendRequestBoxFull     NetworkMessageCode = 204008
 
+	NetworkMessageCodeTimeLimitExceeded     NetworkMessageCode = 105000
+	NetworkMessageCodeNotEnoughBattlePoint  NetworkMessageCode = 200021
 	NetworkMessageCodeCharacterNotInLoadout NetworkMessageCode = 205001
 )

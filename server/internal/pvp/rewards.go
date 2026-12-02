@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 )
 
 type OneMatchReward struct {
@@ -14,7 +15,14 @@ type OneMatchReward struct {
 type RankReward struct {
 	Position       int32
 	RankLowerLimit int32
+	RewardGroupId  int32
+	GiftTextId     model.GiftTextId
 	Rewards        []masterdata.EntityMPvpReward
+}
+
+type GradeReward struct {
+	RewardGroupId int32
+	Rewards       []masterdata.EntityMPvpReward
 }
 
 func OneMatchRewardFor(catalog *masterdata.PvpCatalog, grade masterdata.EntityMPvpGradeGroup) (OneMatchReward, bool) {
@@ -26,24 +34,27 @@ func OneMatchRewardFor(catalog *masterdata.PvpCatalog, grade masterdata.EntityMP
 	return OneMatchReward{RewardId: rewardId, Rewards: catalog.OneMatchRewards[rewardId]}, true
 }
 
-func WeeklyGradeRewards(catalog *masterdata.PvpCatalog, gradeGroupId int32, finalPoints int32) []masterdata.EntityMPvpReward {
+func WeeklyGradeRewards(catalog *masterdata.PvpCatalog, gradeGroupId int32, finalPoints int32) (GradeReward, bool) {
 	grade, ok := GradeFor(catalog, gradeGroupId, finalPoints)
 	if !ok || grade.PvpGradeWeeklyRewardGroupId == 0 {
-		return nil
+		return GradeReward{}, false
 	}
 
-	return catalog.WeeklyGradeRewards[grade.PvpGradeWeeklyRewardGroupId]
+	return GradeReward{
+		RewardGroupId: grade.PvpGradeWeeklyRewardGroupId,
+		Rewards:       catalog.WeeklyGradeRewards[grade.PvpGradeWeeklyRewardGroupId],
+	}, true
 }
 
 func WeeklyRankReward(catalog *masterdata.PvpCatalog, season masterdata.EntityMPvpSeason, rank int32) (RankReward, bool) {
-	return rankReward(catalog.WeeklyRankBuckets[season.PvpWeeklyRankRewardRankGroupId], catalog.WeeklyRankRewards, rank)
+	return rankReward(catalog.WeeklyRankBuckets[season.PvpWeeklyRankRewardRankGroupId], catalog.WeeklyRankRewards, catalog.WeeklyRankGiftTextIds, rank)
 }
 
 func SeasonRankReward(catalog *masterdata.PvpCatalog, season masterdata.EntityMPvpSeason, rank int32) (RankReward, bool) {
-	return rankReward(catalog.SeasonRankBuckets[season.PvpSeasonRankRewardRankGroupId], catalog.SeasonRankRewards, rank)
+	return rankReward(catalog.SeasonRankBuckets[season.PvpSeasonRankRewardRankGroupId], catalog.SeasonRankRewards, catalog.SeasonRankGiftTextIds, rank)
 }
 
-func rankReward(buckets []masterdata.PvpRankBucket, rewardsByGroup map[int32][]masterdata.EntityMPvpReward, rank int32) (RankReward, bool) {
+func rankReward(buckets []masterdata.PvpRankBucket, rewardsByGroup map[int32][]masterdata.EntityMPvpReward, giftTextIds map[masterdata.RankRange]int32, rank int32) (RankReward, bool) {
 	if rank < 1 {
 		return RankReward{}, false
 	}
@@ -61,11 +72,27 @@ func rankReward(buckets []masterdata.PvpRankBucket, rewardsByGroup map[int32][]m
 
 	bucket := buckets[position]
 
+	giftTextId := model.GiftTextIdArenaRanking
+	if id, ok := giftTextIds[bucketRange(buckets, position)]; ok {
+		giftTextId = model.GiftTextId(id)
+	}
+
 	return RankReward{
 		Position:       int32(position + 1),
 		RankLowerLimit: bucket.RankLowerLimit,
+		RewardGroupId:  bucket.RewardGroupId,
+		GiftTextId:     giftTextId,
 		Rewards:        rewardsByGroup[bucket.RewardGroupId],
 	}, true
+}
+
+func bucketRange(buckets []masterdata.PvpRankBucket, position int) masterdata.RankRange {
+	rankRange := masterdata.RankRange{From: buckets[position].RankLowerLimit}
+	if position+1 < len(buckets) {
+		rankRange.To = buckets[position+1].RankLowerLimit - 1
+	}
+
+	return rankRange
 }
 
 type WeeklyResult struct {
@@ -138,11 +165,7 @@ func sortedByVersion(weekly []WeeklyResult) []WeeklyResult {
 }
 
 func seasonEnded(seasons []masterdata.EntityMPvpSeason, seasonId int32, nowMillis int64) bool {
-	for _, season := range seasons {
-		if season.PvpSeasonId == seasonId {
-			return nowMillis > season.SeasonEndDatetime
-		}
-	}
+	season, ok := SeasonById(seasons, seasonId)
 
-	return false
+	return ok && nowMillis > season.SeasonEndDatetime
 }

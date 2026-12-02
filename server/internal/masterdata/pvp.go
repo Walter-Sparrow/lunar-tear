@@ -2,10 +2,51 @@ package masterdata
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
+	"strconv"
 
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/utils"
 )
+
+type RankRange struct {
+	From int32
+	To   int32
+}
+
+type RankGiftText struct {
+	Weekly bool
+	Range  RankRange
+}
+
+var rankGiftTextPattern = regexp.MustCompile(`^Earned for achieving Arena (Weekly )?Rank (\d+)(?:-(\d+)| (or lower))?$`)
+
+func ParseRankGiftText(text string) (RankGiftText, bool) {
+	match := rankGiftTextPattern.FindStringSubmatch(text)
+	if match == nil {
+		return RankGiftText{}, false
+	}
+
+	from, err := strconv.ParseInt(match[2], 10, 32)
+	if err != nil {
+		return RankGiftText{}, false
+	}
+
+	parsed := RankGiftText{Weekly: match[1] != "", Range: RankRange{From: int32(from), To: int32(from)}}
+	switch {
+	case match[4] != "":
+		parsed.Range.To = 0
+	case match[3] != "":
+		to, err := strconv.ParseInt(match[3], 10, 32)
+		if err != nil {
+			return RankGiftText{}, false
+		}
+		parsed.Range.To = int32(to)
+	}
+
+	return parsed, true
+}
 
 type PvpRankBucket struct {
 	RankLowerLimit int32
@@ -23,6 +64,8 @@ type PvpCatalog struct {
 	WeeklyRankRewards       map[int32][]EntityMPvpReward
 	SeasonRankBuckets       map[int32][]PvpRankBucket
 	SeasonRankRewards       map[int32][]EntityMPvpReward
+	WeeklyRankGiftTextIds   map[RankRange]int32
+	SeasonRankGiftTextIds   map[RankRange]int32
 }
 
 type pvpRewardRef struct {
@@ -71,6 +114,10 @@ func LoadPvpCatalog() (*PvpCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load pvp season rank reward group table: %w", err)
 	}
+	giftTexts, err := utils.ReadTable[EntityMGiftText]("m_gift_text")
+	if err != nil {
+		return nil, fmt.Errorf("load gift text table: %w", err)
+	}
 	rewardRows, err := utils.ReadTable[EntityMPvpReward]("m_pvp_reward")
 	if err != nil {
 		return nil, fmt.Errorf("load pvp reward table: %w", err)
@@ -88,6 +135,25 @@ func LoadPvpCatalog() (*PvpCatalog, error) {
 		OneMatchRewardIdByGroup: make(map[int32]int32, len(oneMatchGroups)),
 		WeeklyRankBuckets:       make(map[int32][]PvpRankBucket),
 		SeasonRankBuckets:       make(map[int32][]PvpRankBucket),
+		WeeklyRankGiftTextIds:   make(map[RankRange]int32),
+		SeasonRankGiftTextIds:   make(map[RankRange]int32),
+	}
+
+	for _, row := range giftTexts {
+		if row.LanguageType != int32(model.LanguageTypeEn) {
+			continue
+		}
+
+		parsed, ok := ParseRankGiftText(row.Text)
+		if !ok {
+			continue
+		}
+
+		if parsed.Weekly {
+			catalog.WeeklyRankGiftTextIds[parsed.Range] = row.GiftTextId
+		} else {
+			catalog.SeasonRankGiftTextIds[parsed.Range] = row.GiftTextId
+		}
 	}
 
 	for _, row := range grades {

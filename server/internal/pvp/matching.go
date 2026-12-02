@@ -5,6 +5,8 @@ import (
 	"sort"
 )
 
+const MatchingSlots = 3
+
 type Candidate struct {
 	UserId int64
 	Grade  int32
