@@ -39,6 +39,7 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 	nowMillis := gametime.NowMillis()
 
 	isGreatSuccess := false
+	surplus := map[int32]int32{}
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
@@ -59,55 +60,40 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 			SkillfulWeaponType: cm.SkillfulWeaponType,
 		}, campaign.Filter{NowMillis: nowMillis, UserStatus: campaign.TargetUserStatusAll})
 
-		totalExp := int32(0)
-		totalMaterialCount := int32(0)
-		for materialId, count := range req.Materials {
-			mat, ok := catalog.Materials[materialId]
-			if !ok {
-				log.Printf("[CostumeService] Enhance: material id=%d not found, skipping", materialId)
-				continue
-			}
-
-			cur := user.Materials[materialId]
-			if cur < count {
-				log.Printf("[CostumeService] Enhance: insufficient material id=%d have=%d need=%d", materialId, cur, count)
-				continue
-			}
-			user.Materials[materialId] = cur - count
-			totalMaterialCount += count
-
-			expPerUnit := mat.EffectValue
-			if mat.WeaponType != 0 && mat.WeaponType == cm.SkillfulWeaponType {
-				expPerUnit = expPerUnit * config.MaterialSameWeaponExpCoefficientPermil / 1000
-			}
-			totalExp += expPerUnit * count
+		thresholds, ok := catalog.ExpByRarity[cm.RarityType]
+		if !ok {
+			log.Printf("[CostumeService] Enhance: exp thresholds for rarity=%d not found", cm.RarityType)
+			return
 		}
 
-		if costFunc, ok := catalog.EnhanceCostByRarity[cm.RarityType]; ok && totalMaterialCount > 0 {
-			goldCost := costFunc.Evaluate(totalMaterialCount)
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
-			log.Printf("[CostumeService] Enhance: gold cost=%d (materials=%d)", goldCost, totalMaterialCount)
+		var maxLevel int32
+		if maxLevelFunc, hasMax := catalog.MaxLevelByRarity[cm.RarityType]; hasMax {
+			maxLevel = maxLevelFunc.Evaluate(costume.LimitBreakCount) +
+				cat.CharacterRebirth.CostumeLevelLimitUp(cm.CharacterId, user.CharacterRebirths[cm.CharacterId].RebirthCount)
 		}
 
 		isGreatSuccess = rollGreatSuccess(rateBonus)
+		expMultiplier := int32(1)
 		if isGreatSuccess {
-			totalExp *= greatSuccessExpMultiplier
+			expMultiplier = greatSuccessExpMultiplier
 		}
 
-		costume.Exp += totalExp
+		spend := spendEnhanceMaterials(user, req.Materials, catalog.Materials, cm.SkillfulWeaponType,
+			config.MaterialSameWeaponExpCoefficientPermil, expMultiplier, gameutil.MaxLevelExp(thresholds, maxLevel)-costume.Exp)
+		surplus = spend.surplus
 
-		if thresholds, ok := catalog.ExpByRarity[cm.RarityType]; ok {
-			var maxLevel int32
-			if maxLevelFunc, hasMax := catalog.MaxLevelByRarity[cm.RarityType]; hasMax {
-				maxLevel = maxLevelFunc.Evaluate(costume.LimitBreakCount) +
-					cat.CharacterRebirth.CostumeLevelLimitUp(cm.CharacterId, user.CharacterRebirths[cm.CharacterId].RebirthCount)
-			}
-			costume.Level, costume.Exp = gameutil.ApplyExpWithMaxLevel(costume.Exp, thresholds, maxLevel)
+		if costFunc, ok := catalog.EnhanceCostByRarity[cm.RarityType]; ok && spend.count > 0 {
+			goldCost := costFunc.Evaluate(spend.count)
+			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
+			log.Printf("[CostumeService] Enhance: gold cost=%d (materials=%d)", goldCost, spend.count)
 		}
+
+		costume.Exp += spend.exp
+		costume.Level, costume.Exp = gameutil.ApplyExpWithMaxLevel(costume.Exp, thresholds, maxLevel)
 
 		costume.LatestVersion = nowMillis
 		user.Costumes[req.UserCostumeUuid] = costume
-		log.Printf("[CostumeService] Enhance: costumeId=%d +%d exp (great success=%v) -> total=%d level=%d", costume.CostumeId, totalExp, isGreatSuccess, costume.Exp, costume.Level)
+		log.Printf("[CostumeService] Enhance: costumeId=%d +%d exp (great success=%v) -> total=%d level=%d surplus=%v", costume.CostumeId, spend.exp, isGreatSuccess, costume.Exp, costume.Level, surplus)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume enhance: %w", err)
@@ -115,7 +101,7 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 
 	return &pb.EnhanceResponse{
 		IsGreatSuccess:         isGreatSuccess,
-		SurplusEnhanceMaterial: map[int32]int32{},
+		SurplusEnhanceMaterial: surplus,
 	}, nil
 }
 
