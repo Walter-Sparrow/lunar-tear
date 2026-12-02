@@ -204,8 +204,8 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, o
 		}
 		questState.IsRewardGranted = true
 	}
-	raritySet, rankSet := parseAutoSaleRules(user.AutoSaleSettings)
-	h.grantDropRewards(user, outcome.DropRewards, raritySet, rankSet, nowMillis)
+	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
+	h.grantDropRewards(user, outcome.DropRewards, raritySet, subCountSet, nowMillis)
 	for _, reward := range outcome.ReplayFlowFirstClearRewards {
 		h.applyRewardPossession(user, reward.PossessionType, reward.PossessionId, reward.Count, nowMillis)
 	}
@@ -334,11 +334,11 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, skipCount
 	if user.ConsumableItems[skipTicketId] < 0 {
 		user.ConsumableItems[skipTicketId] = 0
 	}
-	raritySet, rankSet := parseAutoSaleRules(user.AutoSaleSettings)
+	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
 	var allDrops []RewardGrant
 	for range skipCount {
 		drops := h.computeDropRewards(questDef, target, nowMillis)
-		h.grantDropRewards(user, drops, raritySet, rankSet, nowMillis)
+		h.grantDropRewards(user, drops, raritySet, subCountSet, nowMillis)
 		allDrops = append(allDrops, drops...)
 
 		if questDef.Gold != 0 {

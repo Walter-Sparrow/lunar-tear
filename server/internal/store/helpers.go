@@ -3,13 +3,13 @@ package store
 import (
 	"fmt"
 	"log"
-	"math/rand"
 	"sort"
 
 	"github.com/google/uuid"
 
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/partslottery"
 )
 
 const PlaceholderDeckPower int32 = 100
@@ -111,15 +111,6 @@ type PartsRef struct {
 	PartsStatusSubLotteryGroupId  int32
 }
 
-// PartsStatusSubDef carries the per-lottery-id sub-status shape needed at
-// grant time. Held here so the store package does not import masterdata.
-type PartsStatusSubDef struct {
-	StatusKindType           int32
-	StatusCalculationType    int32
-	StatusChangeInitialValue int32
-	StatusFunc               func(level int32) int32
-}
-
 type PossessionGranter struct {
 	CostumeById        map[int32]CostumeRef
 	WeaponById         map[int32]WeaponRef
@@ -127,11 +118,7 @@ type PossessionGranter struct {
 	WeaponAbilitySlots map[int32][]int32
 	ReleaseConditions  map[int32][]WeaponStoryReleaseCond
 
-	PartsById                            map[int32]PartsRef
-	DefaultPartsStatusMainByLotteryGroup map[int32]int32
-	PartsVariantsByGroupRarity           map[int32]map[int32][]int32
-	PartsSubStatusPool                   map[int32][]int32
-	PartsSubStatusDefs                   map[int32]PartsStatusSubDef
+	PartsById map[int32]PartsRef
 
 	PartsSellPriceL1ByRarity map[int32]int32
 	GoldConsumableItemId     int32
@@ -205,32 +192,37 @@ func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, n
 	}
 }
 
-func (g *PossessionGranter) GrantParts(user *UserState, requestedPartsId int32, nowMillis int64) {
-	chosenPartsId, chosenRef, ok := g.rollPartsVariant(requestedPartsId)
+func (g *PossessionGranter) GrantParts(user *UserState, partsId int32, nowMillis int64) {
+	ref, ok := g.PartsById[partsId]
 	if !ok {
-		g.grantBareParts(user, requestedPartsId, nowMillis)
+		g.grantBareParts(user, partsId, nowMillis)
 		return
 	}
-	g.createParts(user, chosenPartsId, chosenRef, nowMillis)
+
+	mainStatusId, subs := rollParts(ref)
+	g.createParts(user, partsId, ref, mainStatusId, subs, nowMillis)
 }
 
-// The rolled variant sets both rarity and rank, so the auto-sale decision can
-// only happen after the roll. Returns the rolled variant id and whether it sold.
-func (g *PossessionGranter) GrantOrSellPartsDrop(user *UserState, requestedPartsId int32, raritySet, rankSet map[int32]bool, nowMillis int64) (int32, bool) {
-	chosenPartsId, chosenRef, ok := g.rollPartsVariant(requestedPartsId)
+func (g *PossessionGranter) GrantOrSellPartsDrop(user *UserState, partsId int32, raritySet, subCountSet map[int32]bool, nowMillis int64) bool {
+	ref, ok := g.PartsById[partsId]
 	if !ok {
-		g.grantBareParts(user, requestedPartsId, nowMillis)
-		return requestedPartsId, false
+		g.grantBareParts(user, partsId, nowMillis)
+		return false
 	}
-	rarity := chosenRef.RarityType
-	rank := chosenRef.PartsInitialLotteryId
-	if price, ok := g.PartsSellPriceL1ByRarity[rarity]; ok && raritySet[rarity] && rankSet[rank] {
+
+	mainStatusId, subs := rollParts(ref)
+
+	rarity := ref.RarityType
+	subCount := int32(len(subs))
+	if price, ok := g.PartsSellPriceL1ByRarity[rarity]; ok && raritySet[rarity] && subCountSet[subCount] {
 		user.ConsumableItems[g.GoldConsumableItemId] += price
-		log.Printf("[GrantParts] auto-sold chosen=%d rarity=%d rank=%d -> %d gold", chosenPartsId, rarity, rank, price)
-		return chosenPartsId, true
+		log.Printf("[GrantParts] auto-sold partsId=%d rarity=%d subs=%d -> %d gold", partsId, rarity, subCount, price)
+		return true
 	}
-	g.createParts(user, chosenPartsId, chosenRef, nowMillis)
-	return chosenPartsId, false
+
+	g.createParts(user, partsId, ref, mainStatusId, subs, nowMillis)
+
+	return false
 }
 
 func (g *PossessionGranter) grantBareParts(user *UserState, partsId int32, nowMillis int64) {
@@ -241,32 +233,44 @@ func (g *PossessionGranter) grantBareParts(user *UserState, partsId int32, nowMi
 		Level:               1,
 		AcquisitionDatetime: nowMillis,
 	}
-	log.Printf("[GrantParts] unknown partsId=%d, granted as-is with no variant roll", partsId)
+	log.Printf("[GrantParts] unknown partsId=%d, granted without abilities", partsId)
 }
 
-// rollPartsVariant picks one of a parts group's 5 variants at random; the five
-// carry distinct PartsInitialLotteryId 1..5, which is the part's rank.
-func (g *PossessionGranter) rollPartsVariant(requestedPartsId int32) (int32, PartsRef, bool) {
-	ref, refOk := g.PartsById[requestedPartsId]
-	if !refOk {
-		return requestedPartsId, PartsRef{}, false
+func rollParts(ref PartsRef) (int32, []partslottery.SubStatus) {
+	mainStatusId := partslottery.RollMainStatusId(ref.PartsStatusMainLotteryGroupId)
+
+	count := partslottery.RollInitialSubStatusCount(ref.PartsInitialLotteryId)
+	subs := make([]partslottery.SubStatus, 0, count)
+	taken := make([]partslottery.Stat, 0, count)
+	for range count {
+		sub, ok := partslottery.RollSubStatus(ref.PartsStatusSubLotteryGroupId, taken)
+		if !ok {
+			break
+		}
+		subs = append(subs, sub)
+		taken = append(taken, sub.Stat)
 	}
-	chosenPartsId := requestedPartsId
-	chosenRef := ref
-	if variants := g.PartsVariantsByGroupRarity[ref.PartsGroupId][ref.RarityType]; len(variants) == 5 {
-		chosenPartsId = variants[rand.Intn(len(variants))]
-		chosenRef = g.PartsById[chosenPartsId]
-	} else {
-		log.Printf("[GrantParts] no 5-variant set for group=%d rarity=%d (have %d), granting requested=%d", ref.PartsGroupId, ref.RarityType, len(variants), requestedPartsId)
-	}
-	return chosenPartsId, chosenRef, true
+
+	return mainStatusId, subs
 }
 
-func (g *PossessionGranter) createParts(user *UserState, chosenPartsId int32, chosenRef PartsRef, nowMillis int64) {
-	mainStatId := g.DefaultPartsStatusMainByLotteryGroup[chosenRef.PartsStatusMainLotteryGroupId]
-	if _, exists := user.PartsGroupNotes[chosenRef.PartsGroupId]; !exists {
-		user.PartsGroupNotes[chosenRef.PartsGroupId] = PartsGroupNoteState{
-			PartsGroupId:             chosenRef.PartsGroupId,
+func NewPartsStatusSub(userPartsUuid string, statusIndex int32, sub partslottery.SubStatus, nowMillis int64) PartsStatusSubState {
+	return PartsStatusSubState{
+		UserPartsUuid:           userPartsUuid,
+		StatusIndex:             statusIndex,
+		PartsStatusSubLotteryId: sub.LotteryId,
+		Level:                   1,
+		StatusKindType:          int32(sub.Stat.Kind),
+		StatusCalculationType:   int32(sub.Stat.Calculation),
+		StatusChangeValue:       sub.Value,
+		LatestVersion:           nowMillis,
+	}
+}
+
+func (g *PossessionGranter) createParts(user *UserState, partsId int32, ref PartsRef, mainStatusId int32, subs []partslottery.SubStatus, nowMillis int64) {
+	if _, exists := user.PartsGroupNotes[ref.PartsGroupId]; !exists {
+		user.PartsGroupNotes[ref.PartsGroupId] = PartsGroupNoteState{
+			PartsGroupId:             ref.PartsGroupId,
 			FirstAcquisitionDatetime: nowMillis,
 			LatestVersion:            nowMillis,
 		}
@@ -274,39 +278,18 @@ func (g *PossessionGranter) createParts(user *UserState, chosenPartsId int32, ch
 	key := uuid.New().String()
 	user.Parts[key] = PartsState{
 		UserPartsUuid:       key,
-		PartsId:             chosenPartsId,
+		PartsId:             partsId,
 		Level:               1,
-		PartsStatusMainId:   mainStatId,
+		PartsStatusMainId:   mainStatusId,
 		AcquisitionDatetime: nowMillis,
 	}
 
-	initialCount := chosenRef.PartsInitialLotteryId
-	pool := g.PartsSubStatusPool[chosenRef.PartsStatusSubLotteryGroupId]
-	if initialCount > 1 && len(pool) > 0 {
-		for i := int32(0); i < initialCount-1; i++ {
-			pickId := pool[rand.Intn(len(pool))]
-			def, ok := g.PartsSubStatusDefs[pickId]
-			if !ok {
-				continue
-			}
-			val := def.StatusChangeInitialValue
-			if def.StatusFunc != nil {
-				val = def.StatusFunc(1)
-			}
-			user.PartsStatusSubs[PartsStatusSubKey{UserPartsUuid: key, StatusIndex: i + 1}] = PartsStatusSubState{
-				UserPartsUuid:           key,
-				StatusIndex:             i + 1,
-				PartsStatusSubLotteryId: pickId,
-				Level:                   1,
-				StatusKindType:          def.StatusKindType,
-				StatusCalculationType:   def.StatusCalculationType,
-				StatusChangeValue:       val,
-				LatestVersion:           nowMillis,
-			}
-		}
+	for i, sub := range subs {
+		statusIndex := int32(i) + 1
+		user.PartsStatusSubs[PartsStatusSubKey{UserPartsUuid: key, StatusIndex: statusIndex}] = NewPartsStatusSub(key, statusIndex, sub, nowMillis)
 	}
 
-	log.Printf("[GrantParts] chosen=%d group=%d rarity=%d preUnlockedSubs=%d", chosenPartsId, chosenRef.PartsGroupId, chosenRef.RarityType, initialCount-1)
+	log.Printf("[GrantParts] partsId=%d group=%d rarity=%d subs=%d", partsId, ref.PartsGroupId, ref.RarityType, len(subs))
 }
 
 func (g *PossessionGranter) GrantWeapon(user *UserState, weaponId int32, nowMillis int64) {

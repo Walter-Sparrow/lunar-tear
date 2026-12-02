@@ -1,8 +1,6 @@
 package questflow
 
 import (
-	"sort"
-
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
@@ -78,7 +76,6 @@ func BuildGranter(catalog *masterdata.QuestCatalog, config *masterdata.GameConfi
 		releaseConditions[groupId] = conds
 	}
 	partsById := make(map[int32]store.PartsRef, len(catalog.PartsById))
-	partsVariants := make(map[int32]map[int32][]int32)
 	for id, p := range catalog.PartsById {
 		partsById[id] = store.PartsRef{
 			PartsGroupId:                  p.PartsGroupId,
@@ -86,29 +83,6 @@ func BuildGranter(catalog *masterdata.QuestCatalog, config *masterdata.GameConfi
 			PartsInitialLotteryId:         p.PartsInitialLotteryId,
 			PartsStatusMainLotteryGroupId: p.PartsStatusMainLotteryGroupId,
 			PartsStatusSubLotteryGroupId:  p.PartsStatusSubLotteryGroupId,
-		}
-		if partsVariants[p.PartsGroupId] == nil {
-			partsVariants[p.PartsGroupId] = map[int32][]int32{}
-		}
-		partsVariants[p.PartsGroupId][p.RarityType] = append(partsVariants[p.PartsGroupId][p.RarityType], p.PartsId)
-	}
-	for _, byRarity := range partsVariants {
-		for _, ids := range byRarity {
-			sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		}
-	}
-
-	partsSubDefs := make(map[int32]store.PartsStatusSubDef, len(catalog.PartsStatusMainById))
-	for id, d := range catalog.PartsStatusMainById {
-		var fn func(int32) int32
-		if f, ok := catalog.FuncResolver.Resolve(d.StatusNumericalFunctionId); ok {
-			fn = f.Evaluate
-		}
-		partsSubDefs[id] = store.PartsStatusSubDef{
-			StatusKindType:           d.StatusKindType,
-			StatusCalculationType:    d.StatusCalculationType,
-			StatusChangeInitialValue: d.StatusChangeInitialValue,
-			StatusFunc:               fn,
 		}
 	}
 
@@ -122,17 +96,13 @@ func BuildGranter(catalog *masterdata.QuestCatalog, config *masterdata.GameConfi
 	}
 
 	return &store.PossessionGranter{
-		CostumeById:                          costumeById,
-		WeaponById:                           weaponById,
-		WeaponSkillSlots:                     catalog.WeaponSkillSlots,
-		WeaponAbilitySlots:                   catalog.WeaponAbilitySlots,
-		ReleaseConditions:                    releaseConditions,
-		PartsById:                            partsById,
-		DefaultPartsStatusMainByLotteryGroup: catalog.DefaultPartsStatusMainByLotteryGroup,
-		PartsVariantsByGroupRarity:           partsVariants,
-		PartsSubStatusPool:                   catalog.SubStatusPool,
-		PartsSubStatusDefs:                   partsSubDefs,
-		PartsSellPriceL1ByRarity:             partsSellPriceL1,
-		GoldConsumableItemId:                 goldItemId,
+		CostumeById:              costumeById,
+		WeaponById:               weaponById,
+		WeaponSkillSlots:         catalog.WeaponSkillSlots,
+		WeaponAbilitySlots:       catalog.WeaponAbilitySlots,
+		ReleaseConditions:        releaseConditions,
+		PartsById:                partsById,
+		PartsSellPriceL1ByRarity: partsSellPriceL1,
+		GoldConsumableItemId:     goldItemId,
 	}
 }

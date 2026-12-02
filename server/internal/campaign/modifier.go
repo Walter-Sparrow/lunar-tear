@@ -1,24 +1,33 @@
 package campaign
 
+type rateEffect struct {
+	replacesBase bool
+	permil       int32
+}
+
 type RateBonus struct {
-	override    int32
-	bonusPermil int32
+	effects []rateEffect
 }
 
 func (b RateBonus) Apply(basePermil int32) int32 {
-	base := basePermil
-	if b.override > 0 {
-		base = b.override
+	if len(b.effects) == 0 {
+		return basePermil
 	}
-	return clampPermil(int32(int64(base) + int64(b.bonusPermil)))
+
+	best := b.effects[0].resolve(basePermil)
+	for _, e := range b.effects[1:] {
+		best = max(best, e.resolve(basePermil))
+	}
+
+	return clampPermil(best)
 }
 
-type ExpBonus struct {
-	bonusPermil int32
-}
+func (e rateEffect) resolve(basePermil int32) int32 {
+	if e.replacesBase {
+		return e.permil
+	}
 
-func (b ExpBonus) Apply(base int32) int32 {
-	return int32(int64(base) * int64(1000+b.bonusPermil) / 1000)
+	return basePermil + e.permil
 }
 
 type StaminaMul struct {

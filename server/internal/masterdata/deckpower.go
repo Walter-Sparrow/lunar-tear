@@ -242,10 +242,6 @@ func LoadDeckPowerCatalog(costume *CostumeCatalog, weapon *WeaponCatalog, compan
 	if err != nil {
 		return nil, fmt.Errorf("load character level bonus ability group table: %w", err)
 	}
-	partsGroups, err := utils.ReadTable[EntityMPartsGroup]("m_parts_group")
-	if err != nil {
-		return nil, fmt.Errorf("load parts group table: %w", err)
-	}
 	partsSeries, err := utils.ReadTable[EntityMPartsSeries]("m_parts_series")
 	if err != nil {
 		return nil, fmt.Errorf("load parts series table: %w", err)
@@ -298,7 +294,7 @@ func LoadDeckPowerCatalog(costume *CostumeCatalog, weapon *WeaponCatalog, compan
 		CharacterLevelBonusGroupIds: make(map[int32]int32, len(characters)),
 		CharacterLevelBonuses:       make(map[int32][]EntityMCharacterLevelBonusAbilityGroup),
 
-		PartsSeriesByGroupId: make(map[int32]int32, len(partsGroups)),
+		PartsSeriesByGroupId: parts.PartsSeriesByGroupId,
 		PartsSeriesBonuses:   make(map[int32][]EntityMPartsSeriesBonusAbilityGroup),
 
 		SkillLevelGroupIds: make(map[int32]int32, len(skills)),
@@ -467,9 +463,6 @@ func LoadDeckPowerCatalog(costume *CostumeCatalog, weapon *WeaponCatalog, compan
 	}
 	for _, row := range levelBonuses {
 		catalog.CharacterLevelBonuses[row.CharacterLevelBonusAbilityGroupId] = append(catalog.CharacterLevelBonuses[row.CharacterLevelBonusAbilityGroupId], row)
-	}
-	for _, row := range partsGroups {
-		catalog.PartsSeriesByGroupId[row.PartsGroupId] = row.PartsSeriesId
 	}
 	bonusesByGroup := make(map[int32][]EntityMPartsSeriesBonusAbilityGroup)
 	for _, row := range seriesBonuses {

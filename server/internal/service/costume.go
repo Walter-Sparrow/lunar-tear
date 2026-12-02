@@ -38,6 +38,8 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	isGreatSuccess := false
+
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
@@ -51,7 +53,7 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 			return
 		}
 
-		expBonus := cat.Campaign.CostumeExpBonus(campaign.CostumeTarget{
+		rateBonus := cat.Campaign.CostumeRateBonus(campaign.CostumeTarget{
 			CostumeId:          costume.CostumeId,
 			CharacterId:        cm.CharacterId,
 			SkillfulWeaponType: cm.SkillfulWeaponType,
@@ -78,13 +80,18 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 			if mat.WeaponType != 0 && mat.WeaponType == cm.SkillfulWeaponType {
 				expPerUnit = expPerUnit * config.MaterialSameWeaponExpCoefficientPermil / 1000
 			}
-			totalExp += expBonus.Apply(expPerUnit * count)
+			totalExp += expPerUnit * count
 		}
 
 		if costFunc, ok := catalog.EnhanceCostByRarity[cm.RarityType]; ok && totalMaterialCount > 0 {
 			goldCost := costFunc.Evaluate(totalMaterialCount)
 			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
 			log.Printf("[CostumeService] Enhance: gold cost=%d (materials=%d)", goldCost, totalMaterialCount)
+		}
+
+		isGreatSuccess = rollGreatSuccess(rateBonus)
+		if isGreatSuccess {
+			totalExp *= greatSuccessExpMultiplier
 		}
 
 		costume.Exp += totalExp
@@ -100,14 +107,14 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 
 		costume.LatestVersion = nowMillis
 		user.Costumes[req.UserCostumeUuid] = costume
-		log.Printf("[CostumeService] Enhance: costumeId=%d +%d exp -> total=%d level=%d", costume.CostumeId, totalExp, costume.Exp, costume.Level)
+		log.Printf("[CostumeService] Enhance: costumeId=%d +%d exp (great success=%v) -> total=%d level=%d", costume.CostumeId, totalExp, isGreatSuccess, costume.Exp, costume.Level)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume enhance: %w", err)
 	}
 
 	return &pb.EnhanceResponse{
-		IsGreatSuccess:         false,
+		IsGreatSuccess:         isGreatSuccess,
 		SurplusEnhanceMaterial: map[int32]int32{},
 	}, nil
 }

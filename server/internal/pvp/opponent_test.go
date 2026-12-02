@@ -161,7 +161,7 @@ func testCatalogs() OpponentCatalogs {
 				partsOk:      {PartsId: partsOk, PartsGroupId: partsGroupOk},
 				partsNoGroup: {PartsId: partsNoGroup, PartsGroupId: partsGroupGone},
 			},
-			PartsStatusMainById: map[int32]masterdata.PartsStatusMainDef{mainStatusOk: {}},
+			PartsStatusMainById: map[int32]masterdata.EntityMPartsStatusMain{mainStatusOk: {}},
 		},
 		Companion: &masterdata.CompanionCatalog{CompanionById: map[int32]masterdata.EntityMCompanion{1: {CompanionId: 1}}},
 	}

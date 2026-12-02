@@ -1,51 +1,34 @@
 package campaign
 
 func (c *Catalog) PartsRateBonus(t PartsTarget, f Filter) RateBonus {
+	return c.rateBonus(f, func(targets []enhanceMatch) bool { return matchesParts(targets, t) })
+}
+
+func (c *Catalog) CostumeRateBonus(t CostumeTarget, f Filter) RateBonus {
+	return c.rateBonus(f, func(targets []enhanceMatch) bool { return matchesCostume(targets, t) })
+}
+
+func (c *Catalog) WeaponRateBonus(t WeaponTarget, f Filter) RateBonus {
+	return c.rateBonus(f, func(targets []enhanceMatch) bool { return matchesWeapon(targets, t) })
+}
+
+func (c *Catalog) rateBonus(f Filter, matches func([]enhanceMatch) bool) RateBonus {
 	var out RateBonus
 	for _, r := range c.enhance {
-		if !r.isActive(f) {
-			continue
+		if r.isActive(f) && matches(r.targets) {
+			out = applyEnhanceEffect(out, r)
 		}
-		if !matchesParts(r.targets, t) {
-			continue
-		}
-		out = applyEnhanceEffect(out, r)
 	}
+
 	return out
-}
-
-func (c *Catalog) CostumeExpBonus(t CostumeTarget, f Filter) ExpBonus {
-	var sum int32
-	for _, r := range c.enhance {
-		if !r.isActive(f) || r.effectType != EnhanceEffectAdditionalPerm {
-			continue
-		}
-		if matchesCostume(r.targets, t) {
-			sum += r.effectValue
-		}
-	}
-	return ExpBonus{bonusPermil: sum}
-}
-
-func (c *Catalog) WeaponExpBonus(t WeaponTarget, f Filter) ExpBonus {
-	var sum int32
-	for _, r := range c.enhance {
-		if !r.isActive(f) || r.effectType != EnhanceEffectAdditionalPerm {
-			continue
-		}
-		if matchesWeapon(r.targets, t) {
-			sum += r.effectValue
-		}
-	}
-	return ExpBonus{bonusPermil: sum}
 }
 
 func applyEnhanceEffect(b RateBonus, r enhanceRow) RateBonus {
 	switch r.effectType {
 	case EnhanceEffectProbability:
-		b.override = r.effectValue
+		b.effects = append(b.effects, rateEffect{replacesBase: true, permil: r.effectValue})
 	case EnhanceEffectAdditionalPerm:
-		b.bonusPermil += r.effectValue
+		b.effects = append(b.effects, rateEffect{permil: r.effectValue})
 	}
 	return b
 }

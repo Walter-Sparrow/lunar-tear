@@ -12,6 +12,24 @@ const (
 	QuestTypeBigHunt QuestType = 4
 )
 
+type EventQuestType int32
+
+const (
+	EventQuestTypeUnknown      EventQuestType = 0
+	EventQuestTypeMarathon     EventQuestType = 1
+	EventQuestTypeHunt         EventQuestType = 2
+	EventQuestTypeDungeon      EventQuestType = 3
+	EventQuestTypeDayOfTheWeek EventQuestType = 4
+	EventQuestTypeGuerrilla    EventQuestType = 5
+	EventQuestTypeCharacter    EventQuestType = 6
+	EventQuestTypeEndContents  EventQuestType = 7
+	EventQuestTypePortalCage   EventQuestType = 8
+	EventQuestTypeSpecial      EventQuestType = 9
+	EventQuestTypeTower        EventQuestType = 10
+	EventQuestTypeLimitContent EventQuestType = 11
+	EventQuestTypeLabyrinth    EventQuestType = 12
+)
+
 type QuestFlowType int32
 
 const (

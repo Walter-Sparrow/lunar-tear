@@ -11,6 +11,7 @@ import (
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/partslottery"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
@@ -195,7 +196,7 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 			log.Printf("[PartsService] Enhance: SUCCESS partsId=%d level %d -> %d (rate=%d‰ base=%d‰, cost=%d gold)",
 				part.PartsId, part.Level-1, part.Level, successRate, baseRate, goldCost)
 
-			grantPartsSubStatuses(catalog, user, req.UserPartsUuid, part, partDef, nowMillis)
+			grantPartsSubStatus(user, req.UserPartsUuid, part.Level, partDef, nowMillis)
 		} else {
 			log.Printf("[PartsService] Enhance: FAIL partsId=%d stays level %d (rate=%d‰ base=%d‰, cost=%d gold)",
 				part.PartsId, part.Level, successRate, baseRate, goldCost)
@@ -213,57 +214,35 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 	}, nil
 }
 
-func grantPartsSubStatuses(catalog *masterdata.PartsCatalog, user *store.UserState, uuid string, part store.PartsState, partDef masterdata.EntityMParts, nowMillis int64) {
-	unlockLevels := catalog.SubStatusUnlockLvls[partDef.RarityType]
-	pool := catalog.SubStatusPool[partDef.PartsStatusSubLotteryGroupId]
-	if len(pool) == 0 {
+func grantPartsSubStatus(user *store.UserState, uuid string, level int32, partDef masterdata.EntityMParts, nowMillis int64) {
+	slot, ok := partslottery.SubStatusSlotOf(level)
+	if !ok {
 		return
 	}
 
-	for slotIdx, lvl := range unlockLevels {
-		if part.Level != lvl {
-			continue
-		}
-		statusIndex := int32(slotIdx + 1)
-		key := store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: statusIndex}
-		if _, exists := user.PartsStatusSubs[key]; exists {
-			continue
-		}
-
-		pick := pool[rand.Intn(len(pool))]
-		def, ok := catalog.PartsStatusMainById[pick]
-		if !ok {
-			continue
-		}
-
-		statusValue := def.StatusChangeInitialValue
-		if f, ok := catalog.FuncResolver.Resolve(def.StatusNumericalFunctionId); ok {
-			statusValue = subStatusValue(f, part.Level)
-		}
-
-		user.PartsStatusSubs[key] = store.PartsStatusSubState{
-			UserPartsUuid:           uuid,
-			StatusIndex:             statusIndex,
-			PartsStatusSubLotteryId: pick,
-			Level:                   part.Level,
-			StatusKindType:          def.StatusKindType,
-			StatusCalculationType:   def.StatusCalculationType,
-			StatusChangeValue:       statusValue,
-			LatestVersion:           nowMillis,
-		}
-		log.Printf("[PartsService] Enhance: granted sub-status slot=%d lotteryId=%d kind=%d calc=%d val=%d",
-			statusIndex, pick, def.StatusKindType, def.StatusCalculationType, statusValue)
-	}
-}
-
-// Sub-status values of the original server are not reproduced yet (they are not the
-// main-option curve the client evaluates), so this keeps the approximation in use so far.
-func subStatusValue(f masterdata.NumericalFunc, level int32) int32 {
-	if f.Type != model.NumericalFunctionTypePartsMainOption {
-		return f.Evaluate(level)
+	key := store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: slot}
+	if _, exists := user.PartsStatusSubs[key]; exists {
+		return
 	}
 
-	return f.Params[0]*level/1000 + f.Params[1]
+	var taken []partslottery.Stat
+	for k, sub := range user.PartsStatusSubs {
+		if k.UserPartsUuid == uuid {
+			taken = append(taken, partslottery.Stat{
+				Kind:        model.StatusKindType(sub.StatusKindType),
+				Calculation: model.StatusCalculationType(sub.StatusCalculationType),
+			})
+		}
+	}
+
+	sub, ok := partslottery.RollSubStatus(partDef.PartsStatusSubLotteryGroupId, taken)
+	if !ok {
+		return
+	}
+
+	user.PartsStatusSubs[key] = store.NewPartsStatusSub(uuid, slot, sub, nowMillis)
+	log.Printf("[PartsService] Enhance: opened sub-status slot=%d lotteryId=%d kind=%d calc=%d val=%d",
+		slot, sub.LotteryId, sub.Stat.Kind, sub.Stat.Calculation, sub.Value)
 }
 
 func (s *PartsServiceServer) ReplacePreset(ctx context.Context, req *pb.PartsReplacePresetRequest) (*pb.PartsReplacePresetResponse, error) {

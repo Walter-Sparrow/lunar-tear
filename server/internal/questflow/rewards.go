@@ -132,22 +132,22 @@ func (h *QuestHandler) evaluateFinishOutcome(user *store.UserState, questId int3
 
 var autoSaleRarityTiers = map[int32]bool{10: true, 20: true, 30: true, 40: true, 50: true}
 
-// Rarity tiers (10..50) and ranks (1..5) are disjoint, so the delimited values
-// are classified by range — independent of the client's map key or delimiter.
-func parseAutoSaleRules(settings map[int32]store.AutoSaleSettingState) (raritySet, rankSet map[int32]bool) {
+// The client sends each ticked "Sub No." minus one, which is the number of secondary
+// abilities (0..4). Rarity tiers (10..50) never collide with it, so the delimited values
+// are classified by value — independent of the client's map key or delimiter.
+func parseAutoSaleRules(settings map[int32]store.AutoSaleSettingState) (raritySet, subCountSet map[int32]bool) {
 	raritySet = map[int32]bool{}
-	rankSet = map[int32]bool{}
+	subCountSet = map[int32]bool{}
 	for _, s := range settings {
 		for _, n := range extractInts(s.PossessionAutoSaleItemValue) {
-			switch {
-			case autoSaleRarityTiers[n]:
+			if autoSaleRarityTiers[n] {
 				raritySet[n] = true
-			case n >= 1 && n <= 5:
-				rankSet[n] = true
+			} else {
+				subCountSet[n] = true
 			}
 		}
 	}
-	return raritySet, rankSet
+	return raritySet, subCountSet
 }
 
 func extractInts(s string) []int32 {
@@ -161,17 +161,11 @@ func extractInts(s string) []int32 {
 	return out
 }
 
-func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGrant, raritySet, rankSet map[int32]bool, nowMillis int64) {
+func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGrant, raritySet, subCountSet map[int32]bool, nowMillis int64) {
 	for i := range drops {
 		d := drops[i]
 		if d.PossessionType == model.PossessionTypeParts || d.PossessionType == model.PossessionTypePartsEnhanced {
-			chosenId, sold := h.Granter.GrantOrSellPartsDrop(user, d.PossessionId, raritySet, rankSet, nowMillis)
-			if sold {
-				// Sold parts have no inventory row, so the popup needs the rolled
-				// variant id; kept parts read theirs from the parts table diff.
-				drops[i].PossessionId = chosenId
-				drops[i].IsAutoSale = true
-			}
+			drops[i].IsAutoSale = h.Granter.GrantOrSellPartsDrop(user, d.PossessionId, raritySet, subCountSet, nowMillis)
 			continue
 		}
 		h.applyRewardPossession(user, d.PossessionType, d.PossessionId, d.Count, nowMillis)
@@ -185,13 +179,26 @@ func (h *QuestHandler) computeDropRewards(questDef masterdata.EntityMQuest, targ
 		dropRate = h.Campaigns.QuestDropRate(target, h.campaignFilter(nowMillis))
 	}
 	if questDef.QuestPickupRewardGroupId != 0 {
-		for _, dropId := range h.PickupRewardIdsByGroupId[questDef.QuestPickupRewardGroupId] {
+		dropIds := h.PickupRewardIdsByGroupId[questDef.QuestPickupRewardGroupId]
+		ssRareRows := h.countSSRarePartsRows(dropIds)
+		for _, dropId := range dropIds {
 			if bdr, ok := h.BattleDropRewardById[dropId]; ok {
-				drops = append(drops, RewardGrant{
-					PossessionType: model.PossessionType(bdr.PossessionType),
-					PossessionId:   bdr.PossessionId,
-					Count:          dropRate.Apply(bdr.Count),
-				})
+				count := dropRate.Apply(bdr.Count)
+				if model.PossessionType(bdr.PossessionType) != model.PossessionTypeParts {
+					drops = append(drops, RewardGrant{
+						PossessionType: model.PossessionType(bdr.PossessionType),
+						PossessionId:   bdr.PossessionId,
+						Count:          count,
+					})
+					continue
+				}
+				for range count {
+					drops = append(drops, RewardGrant{
+						PossessionType: model.PossessionTypeParts,
+						PossessionId:   h.rollDropPartsId(questDef.QuestId, dropId, ssRareRows),
+						Count:          1,
+					})
+				}
 			}
 		}
 	}

@@ -79,6 +79,8 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	isGreatSuccess := false
+
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
@@ -92,7 +94,7 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 			return
 		}
 
-		expBonus := cat.Campaign.WeaponExpBonus(campaign.WeaponTarget{
+		rateBonus := cat.Campaign.WeaponRateBonus(campaign.WeaponTarget{
 			WeaponId:      weapon.WeaponId,
 			WeaponType:    wm.WeaponType,
 			AttributeType: wm.AttributeType,
@@ -119,13 +121,18 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 			if mat.WeaponType != 0 && mat.WeaponType == wm.WeaponType {
 				expPerUnit = expPerUnit * config.MaterialSameWeaponExpCoefficientPermil / 1000
 			}
-			totalExp += expBonus.Apply(expPerUnit * count)
+			totalExp += expPerUnit * count
 		}
 
 		if costFunc, ok := catalog.GoldCostByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && totalMaterialCount > 0 {
 			goldCost := costFunc.Evaluate(totalMaterialCount)
 			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
 			log.Printf("[WeaponService] EnhanceByMaterial: gold cost=%d (materials=%d)", goldCost, totalMaterialCount)
+		}
+
+		isGreatSuccess = rollGreatSuccess(rateBonus)
+		if isGreatSuccess {
+			totalExp *= greatSuccessExpMultiplier
 		}
 
 		weapon.Exp += totalExp
@@ -148,7 +155,7 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
-		log.Printf("[WeaponService] EnhanceByMaterial: weaponId=%d +%d exp -> total=%d level=%d", weapon.WeaponId, totalExp, weapon.Exp, weapon.Level)
+		log.Printf("[WeaponService] EnhanceByMaterial: weaponId=%d +%d exp (great success=%v) -> total=%d level=%d", weapon.WeaponId, totalExp, isGreatSuccess, weapon.Exp, weapon.Level)
 
 		checkWeaponStoryUnlocks(catalog, user, weapon.WeaponId, weapon.Level, nowMillis)
 	})
@@ -157,7 +164,7 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 	}
 
 	return &pb.EnhanceByMaterialResponse{
-		IsGreatSuccess:         false,
+		IsGreatSuccess:         isGreatSuccess,
 		SurplusEnhanceMaterial: map[int32]int32{},
 	}, nil
 }
@@ -691,6 +698,8 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	isGreatSuccess := false
+
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
@@ -704,7 +713,7 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 			return
 		}
 
-		expBonus := cat.Campaign.WeaponExpBonus(campaign.WeaponTarget{
+		rateBonus := cat.Campaign.WeaponRateBonus(campaign.WeaponTarget{
 			WeaponId:      weapon.WeaponId,
 			WeaponType:    wm.WeaponType,
 			AttributeType: wm.AttributeType,
@@ -730,7 +739,7 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 			if matMaster.WeaponType != 0 && matMaster.WeaponType == wm.WeaponType {
 				baseExp = baseExp * config.MaterialSameWeaponExpCoefficientPermil / 1000
 			}
-			totalExp += expBonus.Apply(baseExp)
+			totalExp += baseExp
 
 			if medals, ok := catalog.MedalsByWeaponId[matWeapon.WeaponId]; ok {
 				for itemId, count := range medals {
@@ -749,6 +758,11 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 			goldCost := costFunc.Evaluate(consumedCount)
 			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
 			log.Printf("[WeaponService] EnhanceByWeapon: gold cost=%d (weapons=%d)", goldCost, consumedCount)
+		}
+
+		isGreatSuccess = rollGreatSuccess(rateBonus)
+		if isGreatSuccess {
+			totalExp *= greatSuccessExpMultiplier
 		}
 
 		weapon.Exp += totalExp
@@ -771,7 +785,7 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
-		log.Printf("[WeaponService] EnhanceByWeapon: weaponId=%d +%d exp -> total=%d level=%d", weapon.WeaponId, totalExp, weapon.Exp, weapon.Level)
+		log.Printf("[WeaponService] EnhanceByWeapon: weaponId=%d +%d exp (great success=%v) -> total=%d level=%d", weapon.WeaponId, totalExp, isGreatSuccess, weapon.Exp, weapon.Level)
 
 		checkWeaponStoryUnlocks(catalog, user, weapon.WeaponId, weapon.Level, nowMillis)
 	})
@@ -780,7 +794,7 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 	}
 
 	return &pb.EnhanceByWeaponResponse{
-		IsGreatSuccess:       false,
+		IsGreatSuccess:       isGreatSuccess,
 		SurplusEnhanceWeapon: []string{},
 	}, nil
 }

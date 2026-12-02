@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -39,6 +40,8 @@ type QuestCatalog struct {
 	BattleOnlyTargetSceneByQuestId     map[int32]int32
 	MainQuestChapterIdByQuestId        map[int32]int32
 	EventQuestTypeByChapterId          map[int32]int32
+	PartsRunByDropRewardId             map[int32][]int32
+	DungeonFloorByQuestId              map[int32]int32
 
 	UserExpThresholds       []int32
 	CharacterExpThresholds  []int32
@@ -401,6 +404,34 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		eventQuestTypeByChapterId[ec.EventQuestChapterId] = ec.EventQuestType
 	}
 
+	eventSequenceGroups, err := utils.ReadTable[EntityMEventQuestSequenceGroup]("m_event_quest_sequence_group")
+	if err != nil {
+		return nil, fmt.Errorf("load event quest sequence group table: %w", err)
+	}
+	eventSequences, err := utils.ReadTable[EntityMEventQuestSequence]("m_event_quest_sequence")
+	if err != nil {
+		return nil, fmt.Errorf("load event quest sequence table: %w", err)
+	}
+	eventSequenceIdsByGroupId := make(map[int32][]int32, len(eventSequenceGroups))
+	for _, g := range eventSequenceGroups {
+		eventSequenceIdsByGroupId[g.EventQuestSequenceGroupId] = append(eventSequenceIdsByGroupId[g.EventQuestSequenceGroupId], g.EventQuestSequenceId)
+	}
+	eventSequencesById := make(map[int32][]EntityMEventQuestSequence, len(eventSequences))
+	for _, seq := range eventSequences {
+		eventSequencesById[seq.EventQuestSequenceId] = append(eventSequencesById[seq.EventQuestSequenceId], seq)
+	}
+	dungeonFloorByQuestId := make(map[int32]int32)
+	for _, ec := range eventChapters {
+		if model.EventQuestType(ec.EventQuestType) != model.EventQuestTypeDungeon {
+			continue
+		}
+		for _, sequenceId := range eventSequenceIdsByGroupId[ec.EventQuestSequenceGroupId] {
+			for _, seq := range eventSequencesById[sequenceId] {
+				dungeonFloorByQuestId[seq.QuestId] = seq.SortOrder
+			}
+		}
+	}
+
 	sortedChapters := make([]EntityMMainQuestChapter, len(chapters))
 	copy(sortedChapters, chapters)
 	sort.Slice(sortedChapters, func(i, j int) bool {
@@ -481,6 +512,8 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	for _, bdr := range battleDropRewards {
 		battleDropRewardById[bdr.BattleDropRewardId] = bdr
 	}
+
+	partsRunByDropRewardId := buildPartsRuns(battleDropRewards, partsCatalog)
 
 	pickupRewardIdsByGroupId := make(map[int32][]int32)
 	for _, pg := range pickupRewardGroups {
@@ -604,6 +637,8 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		BattleOnlyTargetSceneByQuestId:     battleOnlyTargetSceneByQuestId,
 		MainQuestChapterIdByQuestId:        mainQuestChapterIdByQuestId,
 		EventQuestTypeByChapterId:          eventQuestTypeByChapterId,
+		PartsRunByDropRewardId:             partsRunByDropRewardId,
+		DungeonFloorByQuestId:              dungeonFloorByQuestId,
 
 		UserExpThresholds:       BuildExpThresholds(paramMapRows, 1),
 		CharacterExpThresholds:  BuildExpThresholds(paramMapRows, 31),
@@ -624,4 +659,43 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 func (q *QuestCatalog) BattleOnlyTargetSceneIdFor(questId int32) (int32, bool) {
 	v, ok := q.BattleOnlyTargetSceneByQuestId[questId]
 	return v, ok
+}
+
+func buildPartsRuns(rewards []EntityMBattleDropReward, parts *PartsCatalog) map[int32][]int32 {
+	var partsRewards []EntityMBattleDropReward
+	for _, r := range rewards {
+		if model.PossessionType(r.PossessionType) == model.PossessionTypeParts {
+			partsRewards = append(partsRewards, r)
+		}
+	}
+	sort.Slice(partsRewards, func(i, j int) bool { return partsRewards[i].BattleDropRewardId < partsRewards[j].BattleDropRewardId })
+
+	sameRun := func(prev, cur EntityMBattleDropReward) bool {
+		p, c := parts.PartsById[prev.PossessionId], parts.PartsById[cur.PossessionId]
+
+		return cur.BattleDropRewardId == prev.BattleDropRewardId+1 &&
+			parts.PartsSeriesByGroupId[p.PartsGroupId] == parts.PartsSeriesByGroupId[c.PartsGroupId] &&
+			p.RarityType == c.RarityType &&
+			p.PartsInitialLotteryId == c.PartsInitialLotteryId
+	}
+
+	runByDropRewardId := make(map[int32][]int32, len(partsRewards))
+	for start := 0; start < len(partsRewards); {
+		end := start + 1
+		for end < len(partsRewards) && sameRun(partsRewards[end-1], partsRewards[end]) {
+			end++
+		}
+
+		run := make([]int32, 0, end-start)
+		for _, r := range partsRewards[start:end] {
+			run = append(run, r.PossessionId)
+		}
+		for _, r := range partsRewards[start:end] {
+			runByDropRewardId[r.BattleDropRewardId] = run
+		}
+
+		start = end
+	}
+
+	return runByDropRewardId
 }
