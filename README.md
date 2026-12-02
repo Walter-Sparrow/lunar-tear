@@ -228,7 +228,7 @@ curl -X POST -H "Authorization: Bearer ${LUNAR_ADMIN_TOKEN}" \
   http://127.0.0.1:8082/api/admin/master-data/reload
 ```
 
-The server re-reads the file, atomically swaps every in-memory catalog and derived handler, and bumps the file's mtime. The mtime is folded into `GetLatestMasterDataVersion`, so connected clients see a new version string and re-download the file from the CDN on their next poll.
+The server re-reads the file, atomically swaps every in-memory catalog and derived handler, and computes a stamp from the file content (the first 8 bytes of its SHA-256). The stamp is folded into `GetLatestMasterDataVersion`, so connected clients see a new version string and re-download the file from the CDN on their next poll only when the content has changed; restarting the server with the same file leaves the version unchanged.
 
 Security defaults are fail-closed:
 

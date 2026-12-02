@@ -9,10 +9,7 @@ package runtime
 
 import (
 	"fmt"
-	"log"
-	"os"
 	"sync/atomic"
-	"time"
 
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gacha"
@@ -27,6 +24,7 @@ import (
 // handler the server needs at runtime. A new *Catalogs is built from scratch
 // on every reload and atomically published via Holder.
 type Catalogs struct {
+	MasterDataStamp   uint64
 	GameConfig        *masterdata.GameConfig
 	Parts             *masterdata.PartsCatalog
 	Quest             *masterdata.QuestCatalog
@@ -84,11 +82,8 @@ func (h *Holder) Reload() error {
 	if err != nil {
 		return fmt.Errorf("buildCatalogs: %w", err)
 	}
+	c.MasterDataStamp = memorydb.Stamp()
 	h.cur.Store(c)
-	now := time.Now()
-	if err := os.Chtimes(h.binPath, now, now); err != nil {
-		log.Printf("[runtime] os.Chtimes(%s) failed (clients may not invalidate cache): %v", h.binPath, err)
-	}
 	return nil
 }
 

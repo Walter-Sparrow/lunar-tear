@@ -39,6 +39,11 @@ func (s *LoginBonusServiceServer) ReceiveStamp(ctx context.Context, req *emptypb
 		return nil, fmt.Errorf("load user: %w", err)
 	}
 
+	if user.LoginBonus.LatestRewardReceiveDatetime >= gametime.StartOfDayMillis() {
+		log.Printf("[LoginBonusService] ReceiveStamp: already stamped today")
+		return &pb.ReceiveStampResponse{}, nil
+	}
+
 	nextPage, nextStamp, reward, err := resolveNextStamp(catalog, user.LoginBonus)
 	if err != nil {
 		return nil, err

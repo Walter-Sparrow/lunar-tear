@@ -4,10 +4,24 @@ import (
 	"fmt"
 	"log"
 
+	"lunar-tear/server/internal/campaign"
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
+
+func recordClears(state store.UserQuestState, count int32, nowMillis int64) store.UserQuestState {
+	if state.LastClearDatetime < gametime.StartOfDayMillisAt(nowMillis) {
+		state.DailyClearCount = 0
+	}
+
+	state.ClearCount += count
+	state.DailyClearCount += count
+	state.LastClearDatetime = nowMillis
+
+	return state
+}
 
 func (h *QuestHandler) initQuestState(user *store.UserState, questId int32) {
 	quest := user.Quests[questId]
@@ -156,9 +170,7 @@ func (h *QuestHandler) applyReplayStart(user *store.UserState, quest masterdata.
 	} else {
 		if questState.QuestStateType != model.UserQuestStateTypeCleared {
 			questState.QuestStateType = model.UserQuestStateTypeCleared
-			questState.ClearCount++
-			questState.DailyClearCount++
-			questState.LastClearDatetime = nowMillis
+			questState = recordClears(questState, 1, nowMillis)
 		}
 		user.Quests[questId] = questState
 		if sceneIds := h.SceneIdsByQuestId[questId]; len(sceneIds) > 0 {
@@ -184,9 +196,9 @@ func (h *QuestHandler) menuPickSceneId(questId int32, isBattleOnly bool) int32 {
 	return 0
 }
 
-func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, outcome *FinishOutcome, nowMillis int64, wasReplay bool) {
+func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, target campaign.QuestTarget, outcome *FinishOutcome, nowMillis int64, wasReplay bool) {
 	questState := user.Quests[questId]
-	h.applyExpAndGoldRewards(user, questId, nowMillis)
+	h.applyExpAndGoldRewards(user, questId, target, nowMillis)
 	if !questState.IsRewardGranted {
 		if !wasReplay {
 			h.applyFirstClearItemRewards(user, questId, nowMillis)
@@ -210,9 +222,7 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, o
 		h.applyRewardPossession(user, reward.PossessionType, reward.PossessionId, reward.Count, nowMillis)
 	}
 	questState.QuestStateType = model.UserQuestStateTypeCleared
-	questState.ClearCount++
-	questState.DailyClearCount++
-	questState.LastClearDatetime = nowMillis
+	questState = recordClears(questState, 1, nowMillis)
 	questState.IsBattleOnly = false
 	user.Quests[questId] = questState
 }
@@ -227,13 +237,11 @@ func (h *QuestHandler) finalizeChainPreviousQuest(user *store.UserState, questId
 		return
 	}
 	if !questState.IsRewardGranted {
-		h.applyQuestRewards(user, questId, nowMillis)
+		h.applyQuestRewards(user, questId, h.targetForMain(questId), nowMillis)
 		questState.IsRewardGranted = true
 	}
 	questState.QuestStateType = model.UserQuestStateTypeCleared
-	questState.ClearCount++
-	questState.DailyClearCount++
-	questState.LastClearDatetime = nowMillis
+	questState = recordClears(questState, 1, nowMillis)
 	questState.IsBattleOnly = false
 	user.Quests[questId] = questState
 	h.clearQuestMissions(user, questId, nowMillis)
@@ -264,8 +272,9 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 
 	var outcome FinishOutcome
 	if !isRetired && !isAnnihilated {
-		outcome = h.evaluateFinishOutcome(user, questId, h.targetForMain(questId), nowMillis)
-		h.applyQuestVictory(user, questId, &outcome, nowMillis, wasReplay)
+		target := h.targetForMain(questId)
+		outcome = h.evaluateFinishOutcome(user, questId, target, nowMillis)
+		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, wasReplay)
 
 		// A replay-flow finish must NOT move the MainFlow scene pointer: the
 		// finished quest is a replay-variant (30000+) with no chapter, so a
@@ -335,25 +344,24 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, skipCount
 		user.ConsumableItems[skipTicketId] = 0
 	}
 	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
+	gold := h.clearGoldWithCampaign(questDef.Gold, target, nowMillis)
 	var allDrops []RewardGrant
 	for range skipCount {
 		drops := h.computeDropRewards(questDef, target, nowMillis)
 		h.grantDropRewards(user, drops, raritySet, subCountSet, nowMillis)
 		allDrops = append(allDrops, drops...)
 
-		if questDef.Gold != 0 {
-			user.ConsumableItems[h.Config.ConsumableItemIdForGold] += questDef.Gold
+		if gold != 0 {
+			user.ConsumableItems[h.Config.ConsumableItemIdForGold] += gold
 		}
 		h.applyExpRewards(user, questId, nowMillis)
 	}
 
 	questState := user.Quests[questId]
-	questState.ClearCount += skipCount
-	questState.DailyClearCount += skipCount
-	questState.LastClearDatetime = nowMillis
+	questState = recordClears(questState, skipCount, nowMillis)
 	user.Quests[questId] = questState
 
-	log.Printf("[HandleQuestSkip] questId=%d skipCount=%d drops=%d gold=%d", questId, skipCount, len(allDrops), questDef.Gold*skipCount)
+	log.Printf("[HandleQuestSkip] questId=%d skipCount=%d drops=%d gold=%d", questId, skipCount, len(allDrops), gold*skipCount)
 	return FinishOutcome{DropRewards: allDrops}
 }
 

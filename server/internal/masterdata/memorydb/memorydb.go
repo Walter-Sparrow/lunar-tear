@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -13,7 +14,10 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 )
 
-var tables map[string][]byte
+var (
+	tables map[string][]byte
+	stamp  uint64
+)
 
 const (
 	aesKeyHex  = "36436230313332314545356536624265"
@@ -27,6 +31,8 @@ func Init(binPath string) error {
 		return fmt.Errorf("read bin.e: %w", err)
 	}
 
+	digest := sha256.Sum256(encrypted)
+
 	decrypted, err := decrypt(encrypted)
 	if err != nil {
 		return fmt.Errorf("decrypt: %w", err)
@@ -37,6 +43,7 @@ func Init(binPath string) error {
 		return fmt.Errorf("parse header: %w", err)
 	}
 
+	stamp = binary.BigEndian.Uint64(digest[:8])
 	tables = make(map[string][]byte, len(toc))
 	for name, offLen := range toc {
 		off := offLen[0]
@@ -48,6 +55,10 @@ func Init(binPath string) error {
 	}
 
 	return nil
+}
+
+func Stamp() uint64 {
+	return stamp
 }
 
 func TableCount() int {

@@ -307,7 +307,7 @@ func (h *QuestHandler) resolveDeckUnits(user *store.UserState, questId int32) (c
 	return costumeUuids, characterIds
 }
 
-func (h *QuestHandler) applyExpAndGoldRewards(user *store.UserState, questId int32, nowMillis int64) {
+func (h *QuestHandler) applyExpAndGoldRewards(user *store.UserState, questId int32, target campaign.QuestTarget, nowMillis int64) {
 	questDef, ok := h.QuestById[questId]
 	if !ok {
 		return
@@ -315,9 +315,9 @@ func (h *QuestHandler) applyExpAndGoldRewards(user *store.UserState, questId int
 
 	h.applyExpRewards(user, questId, nowMillis)
 
-	if questDef.Gold != 0 {
-		user.ConsumableItems[h.Config.ConsumableItemIdForGold] += questDef.Gold
-		log.Printf("[applyQuestRewards] questId=%d gold: +%d -> total=%d", questId, questDef.Gold, user.ConsumableItems[h.Config.ConsumableItemIdForGold])
+	if gold := h.clearGoldWithCampaign(questDef.Gold, target, nowMillis); gold != 0 {
+		user.ConsumableItems[h.Config.ConsumableItemIdForGold] += gold
+		log.Printf("[applyQuestRewards] questId=%d gold: +%d -> total=%d", questId, gold, user.ConsumableItems[h.Config.ConsumableItemIdForGold])
 	}
 }
 
@@ -332,8 +332,8 @@ func (h *QuestHandler) applyFirstClearItemRewards(user *store.UserState, questId
 	}
 }
 
-func (h *QuestHandler) applyQuestRewards(user *store.UserState, questId int32, nowMillis int64) {
-	h.applyExpAndGoldRewards(user, questId, nowMillis)
+func (h *QuestHandler) applyQuestRewards(user *store.UserState, questId int32, target campaign.QuestTarget, nowMillis int64) {
+	h.applyExpAndGoldRewards(user, questId, target, nowMillis)
 	h.applyFirstClearItemRewards(user, questId, nowMillis)
 }
 

@@ -45,7 +45,7 @@ func (h *QuestHandler) HandleExtraQuestFinish(user *store.UserState, questId int
 	var outcome FinishOutcome
 	if !isRetired && !isAnnihilated {
 		outcome = h.evaluateFinishOutcome(user, questId, target, nowMillis)
-		h.applyQuestVictory(user, questId, &outcome, nowMillis, false)
+		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, false)
 	}
 
 	consumed := h.staminaWithCampaign(quest.Stamina, target, nowMillis)

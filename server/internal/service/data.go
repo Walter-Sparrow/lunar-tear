@@ -4,42 +4,33 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/userdata"
 
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-// masterDataBinPath is the canonical location of the encrypted master data
-// file. The mtime of this file is folded into the version string so the
-// client invalidates its cache as soon as an admin reload swaps it in.
-const masterDataBinPath = "assets/release/20240404193219.bin.e"
-
 // masterDataBaseVersion preserves the historical "yyyymmddHHMMSS" value the
-// client has always seen; we suffix it with the file mtime to force a
-// re-download when content changes.
+// client has always seen; we suffix it with a stamp of the file content to
+// force a re-download when content changes.
 const masterDataBaseVersion = "20240404193219"
 
 type DataServiceServer struct {
 	pb.UnimplementedDataServiceServer
 	users    store.UserRepository
 	sessions store.SessionRepository
+	holder   *runtime.Holder
 }
 
-func NewDataServiceServer(users store.UserRepository, sessions store.SessionRepository) *DataServiceServer {
-	return &DataServiceServer{users: users, sessions: sessions}
+func NewDataServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder) *DataServiceServer {
+	return &DataServiceServer{users: users, sessions: sessions, holder: holder}
 }
 
 func (s *DataServiceServer) GetLatestMasterDataVersion(ctx context.Context, _ *emptypb.Empty) (*pb.MasterDataGetLatestVersionResponse, error) {
-	version := masterDataBaseVersion
-	if info, err := os.Stat(masterDataBinPath); err == nil {
-		version = fmt.Sprintf("%s_%d", masterDataBaseVersion, info.ModTime().UnixMilli())
-	} else {
-		log.Printf("[DataService] stat %s: %v (falling back to base version)", masterDataBinPath, err)
-	}
+	version := fmt.Sprintf("%s_%d", masterDataBaseVersion, s.holder.Get().MasterDataStamp)
 	log.Printf("[DataService] GetLatestMasterDataVersion -> %s", version)
 	return &pb.MasterDataGetLatestVersionResponse{
 		LatestMasterDataVersion: version,
