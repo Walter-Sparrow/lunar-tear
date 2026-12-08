@@ -129,6 +129,7 @@ func TestNextWinStreak(t *testing.T) {
 		want      int32
 	}{
 		{"win extends the streak", 3, 2000, true, 4},
+		{"the streak stops at 999", 999, 2000, true, 999},
 		{"loss or retire resets the streak", 3, 2000, false, 0},
 		{"update at the season start belongs to this season", 3, seasonStart, true, 4},
 		{"first win of a new season starts from zero", 5, seasonStart - 1, true, 1},

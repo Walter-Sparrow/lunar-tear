@@ -89,6 +89,8 @@ func GradeFor(catalog *masterdata.PvpCatalog, gradeGroupId int32, points int32) 
 	return found, ok
 }
 
+const maxWinStreak int32 = 999
+
 func NextWinStreak(storedStreak int32, updatedAtMillis, seasonStartMillis int64, attackerWon bool) int32 {
 	if updatedAtMillis < seasonStartMillis {
 		storedStreak = 0
@@ -98,7 +100,7 @@ func NextWinStreak(storedStreak int32, updatedAtMillis, seasonStartMillis int64,
 		return 0
 	}
 
-	return storedStreak + 1
+	return min(storedStreak+1, maxWinStreak)
 }
 
 const permilScale int32 = 1000
