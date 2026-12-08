@@ -2,9 +2,12 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"strings"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/bighunt"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
@@ -117,25 +120,23 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 
 		detail := user.BigHuntBattleDetail
 		totalDamage := detail.TotalDamage
-		baseScore := totalDamage
+		baseScore := bighunt.BaseScore(totalDamage)
 
 		difficultyBonusPermil := int32(0)
 		if coeff, ok := catalog.ScoreCoefficients[bhQuest.BigHuntQuestScoreCoefficientId]; ok {
 			difficultyBonusPermil = coeff
 		}
 
-		aliveBonusPermil := int32(500)
-
-		maxComboBonusPermil := int32(0)
-		if detail.MaxComboCount >= 100 {
-			maxComboBonusPermil = 300
-		} else if detail.MaxComboCount >= 50 {
-			maxComboBonusPermil = 200
-		} else if detail.MaxComboCount >= 20 {
-			maxComboBonusPermil = 100
+		faintedCount := 0
+		for _, ci := range detail.CostumeBattleInfo {
+			if !ci.IsAlive {
+				faintedCount++
+			}
 		}
+		aliveBonusPermil := bighunt.SurvivalBonusPermil(faintedCount)
+		maxComboBonusPermil := bighunt.MaxComboBonusPermil(detail.MaxComboCount)
 
-		userScore := baseScore * int64(1000+difficultyBonusPermil+aliveBonusPermil+maxComboBonusPermil) / 1000
+		userScore := bighunt.UserScore(baseScore, difficultyBonusPermil, aliveBonusPermil, maxComboBonusPermil)
 
 		if userScore > user.BigHuntMaxScores[bossQuest.BigHuntBossId].MaxScore {
 			user.BigHuntMaxScores[bossQuest.BigHuntBossId] = store.BigHuntMaxScore{
@@ -352,7 +353,17 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 }
 
 func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *pb.SaveBigHuntBattleInfoRequest) (*pb.SaveBigHuntBattleInfoResponse, error) {
-	log.Printf("[BigHuntService] SaveBigHuntBattleInfo: elapsedFrames=%d", req.ElapsedFrameCount)
+	battleDetail := req.BigHuntBattleDetail
+	if battleDetail == nil {
+		battleDetail = &pb.BigHuntBattleDetail{}
+	}
+	costumeLogs := make([]string, 0, len(battleDetail.CostumeBattleInfo))
+	for _, ci := range battleDetail.CostumeBattleInfo {
+		costumeLogs = append(costumeLogs, fmt.Sprintf("%d/%d:damage=%d,hits=%d,alive=%v",
+			ci.UserDeckNumber, ci.DeckCharacterNumber, ci.TotalDamage, ci.HitCount, ci.IsAlive))
+	}
+	log.Printf("[BigHuntService] SaveBigHuntBattleInfo: elapsedFrames=%d knockDowns=%d maxCombo=%d costumes=%s",
+		req.ElapsedFrameCount, battleDetail.BossKnockDownCount, battleDetail.MaxComboCount, strings.Join(costumeLogs, " "))
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
@@ -388,6 +399,7 @@ func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *p
 					CostumeId:              resolveBigHuntCostumeId(user, ci.UserDeckNumber, ci.DeckCharacterNumber),
 					TotalDamage:            ci.TotalDamage,
 					HitCount:               ci.HitCount,
+					IsAlive:                ci.IsAlive,
 					RandomDisplayValueType: rdType,
 					RandomDisplayValue:     rdValue,
 				})
@@ -396,8 +408,8 @@ func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *p
 				DeckType:             req.BigHuntBattleDetail.DeckType,
 				UserTripleDeckNumber: req.BigHuntBattleDetail.UserTripleDeckNumber,
 				BossKnockDownCount:   req.BigHuntBattleDetail.BossKnockDownCount,
-				MaxComboCount:        req.BigHuntBattleDetail.MaxComboCount,
-				TotalDamage:          totalDamage,
+				MaxComboCount:        max(user.BigHuntBattleDetail.MaxComboCount, req.BigHuntBattleDetail.MaxComboCount),
+				TotalDamage:          user.BigHuntBattleDetail.TotalDamage + totalDamage,
 				CostumeBattleInfo:    append(existingCostumes, newCostumes...),
 			}
 		}

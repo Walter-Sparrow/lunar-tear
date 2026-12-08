@@ -751,6 +751,7 @@ type BigHuntCostumeBattleInfo struct {
 	CostumeId              int32
 	TotalDamage            int64
 	HitCount               int32
+	IsAlive                bool
 	RandomDisplayValueType int32
 	RandomDisplayValue     int64
 }
