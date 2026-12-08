@@ -19,7 +19,7 @@ const pvpEntryRank = `(1 + (SELECT COUNT(*) FROM pvp_season_entries o
 
 const pvpEntryColumns = `e.season_id, e.user_id, e.pvp_point, e.point_updated_at,
 	e.attack_win_count, e.attack_lose_count, e.defense_win_count, e.defense_lose_count,
-	e.defense_pvp_point, e.best_rank, e.final_rank, e.season_reward_claimed`
+	e.defense_pvp_point, e.final_rank, e.season_reward_claimed`
 
 const pvpBattleColumns = `battle_id, season_id, weekly_version, attacker_user_id, COALESCE(defender_user_id, 0),
 	defender_bot_id, state, started_at, finished_at, is_attacker_victory,
@@ -35,14 +35,10 @@ func scanPvpEntry(row rowScanner) (store.PvpSeasonEntry, error) {
 	var entry store.PvpSeasonEntry
 	err := row.Scan(&entry.SeasonId, &entry.UserId, &entry.PvpPoint, &entry.PointUpdatedAt,
 		&entry.AttackWinCount, &entry.AttackLoseCount, &entry.DefenseWinCount, &entry.DefenseLoseCount,
-		&entry.DefensePvpPoint, &entry.BestRank, &entry.FinalRank, &entry.SeasonRewardClaimed, &entry.Rank)
+		&entry.DefensePvpPoint, &entry.FinalRank, &entry.SeasonRewardClaimed, &entry.Rank)
 	if err != nil {
 		return entry, err
 	}
-	if entry.Rank > 0 && (entry.BestRank == 0 || entry.Rank < entry.BestRank) {
-		entry.BestRank = entry.Rank
-	}
-
 	return entry, nil
 }
 
@@ -126,15 +122,11 @@ func pvpResultOf(battle store.PvpBattle) store.PvpBattleResult {
 	}
 }
 
-func raisePvpBestRank(tx *sql.Tx, seasonId int32, userId int64) (int32, error) {
+func queryPvpRank(tx *sql.Tx, seasonId int32, userId int64) (int32, error) {
 	var rank int32
 	if err := tx.QueryRow(`SELECT `+pvpEntryRank+` FROM pvp_season_entries e WHERE e.season_id = ? AND e.user_id = ?`,
 		seasonId, userId).Scan(&rank); err != nil {
 		return 0, fmt.Errorf("query pvp rank: %w", err)
-	}
-	if _, err := tx.Exec(`UPDATE pvp_season_entries SET best_rank = ?1
-		WHERE season_id = ?2 AND user_id = ?3 AND (best_rank = 0 OR best_rank > ?1)`, rank, seasonId, userId); err != nil {
-		return 0, fmt.Errorf("update pvp best rank: %w", err)
 	}
 
 	return rank, nil
@@ -203,6 +195,17 @@ func (s *SQLiteStore) ClosePvpSeason(seasonId int32, nowMillis int64) error {
 	})
 }
 
+func (s *SQLiteStore) PvpBestFinalRank(userId int64) (int32, error) {
+	var rank int32
+	if err := s.db.QueryRow(`SELECT COALESCE(MIN(e.final_rank), 0) FROM pvp_season_entries e
+		JOIN pvp_seasons s ON s.season_id = e.season_id
+		WHERE e.user_id = ? AND s.closed_at != 0 AND e.final_rank > 0`, userId).Scan(&rank); err != nil {
+		return 0, fmt.Errorf("query best final pvp rank: %w", err)
+	}
+
+	return rank, nil
+}
+
 func (s *SQLiteStore) PvpUnclaimedSeasonResults(userId int64) ([]store.PvpSeasonResult, error) {
 	rows, err := s.db.Query(`SELECT e.season_id, e.final_rank FROM pvp_season_entries e
 		JOIN pvp_seasons s ON s.season_id = e.season_id
@@ -241,9 +244,6 @@ func (s *SQLiteStore) EnsurePvpEntry(seasonId int32, userId int64, initialPoint 
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO pvp_season_entries (season_id, user_id, pvp_point, point_updated_at)
 			VALUES (?, ?, ?, ?)`, seasonId, userId, initialPoint, nowMillis); err != nil {
 			return store.PvpSeasonEntry{}, fmt.Errorf("insert pvp entry: %w", err)
-		}
-		if _, err := raisePvpBestRank(tx, seasonId, userId); err != nil {
-			return store.PvpSeasonEntry{}, err
 		}
 
 		entry, _, err := queryPvpEntry(tx, seasonId, userId)
@@ -685,11 +685,11 @@ func (s *SQLiteStore) FinishPvpBattle(battleId int64, attackerWon bool, currentS
 				return store.PvpBattleResult{}, fmt.Errorf("update pvp bot points: %w", err)
 			}
 
-			if result.AttackerAfterRank, err = raisePvpBestRank(tx, battle.SeasonId, battle.AttackerUserId); err != nil {
+			if result.AttackerAfterRank, err = queryPvpRank(tx, battle.SeasonId, battle.AttackerUserId); err != nil {
 				return store.PvpBattleResult{}, err
 			}
 			if battle.DefenderUserId != 0 {
-				if result.DefenderAfterRank, err = raisePvpBestRank(tx, battle.SeasonId, battle.DefenderUserId); err != nil {
+				if result.DefenderAfterRank, err = queryPvpRank(tx, battle.SeasonId, battle.DefenderUserId); err != nil {
 					return store.PvpBattleResult{}, err
 				}
 			}

@@ -34,13 +34,13 @@ func SeasonStartPoints(maxDeckPower int32) int32 {
 	return seasonStartBrackets[len(seasonStartBrackets)-1].points
 }
 
-// Footage of the original game with both players' points known shows an even match paying 204 for
-// a win and costing 204 for a loss, every amount a multiple of 12, wins from 48 to 336 and a
-// 600-point lead lost costing 228. The step of 288 points is fitted to that and may need retuning;
-// the floor of 12 is what players recall as the smallest change.
+// Footage of the original game with both players' points known shows an even match paying and costing
+// 204, every amount a multiple of 12, wins from 48 to 336, a 300-point gap paying 204 and a 1,248-point
+// gap paying 252, which puts the step above 300 and at most 312. The floor of 12 is what players recall
+// as the smallest change.
 const (
 	pointsPerStep int32 = 12
-	gapPerStep    int32 = 288
+	gapPerStep    int32 = 312
 	pointsBase    int32 = 204
 	minAmount     int32 = 12
 )

@@ -24,9 +24,14 @@ func (s *UserServiceServer) pvpInfoOf(userId int64) (*pb.ProfilePvpInfo, error) 
 		return &pb.ProfilePvpInfo{}, nil
 	}
 
+	bestFinalRank, err := s.arena.PvpBestFinalRank(userId)
+	if err != nil {
+		return nil, fmt.Errorf("load best final pvp rank: %w", err)
+	}
+
 	grade, _ := pvp.GradeFor(cat.Pvp, season.PvpGradeGroupId, entry.PvpPoint)
 
-	return &pb.ProfilePvpInfo{CurrentRank: entry.Rank, CurrentGradeId: grade.PvpGradeId, MaxSeasonRank: entry.BestRank}, nil
+	return &pb.ProfilePvpInfo{CurrentRank: entry.Rank, CurrentGradeId: grade.PvpGradeId, MaxSeasonRank: bestFinalRank}, nil
 }
 
 func (s *UserServiceServer) botProfile(botId int64) (*pb.GetUserProfileResponse, bool, error) {
@@ -90,5 +95,5 @@ func (s *UserServiceServer) botPvpInfo(points int32) (*pb.ProfilePvpInfo, error)
 
 	grade, _ := pvp.GradeFor(cat.Pvp, season.PvpGradeGroupId, points)
 
-	return &pb.ProfilePvpInfo{CurrentRank: rank, CurrentGradeId: grade.PvpGradeId, MaxSeasonRank: rank}, nil
+	return &pb.ProfilePvpInfo{CurrentRank: rank, CurrentGradeId: grade.PvpGradeId}, nil
 }

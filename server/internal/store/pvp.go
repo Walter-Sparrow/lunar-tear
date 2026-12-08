@@ -20,7 +20,6 @@ type PvpSeasonEntry struct {
 	DefenseWinCount     int32
 	DefenseLoseCount    int32
 	DefensePvpPoint     int32
-	BestRank            int32
 	FinalRank           int32
 	SeasonRewardClaimed bool
 	Rank                int32
@@ -139,6 +138,7 @@ type PvpRepository interface {
 	PvpOpenSeasonIds() ([]int32, error)
 	ClosePvpSeason(seasonId int32, nowMillis int64) error
 	PvpUnclaimedSeasonResults(userId int64) ([]PvpSeasonResult, error)
+	PvpBestFinalRank(userId int64) (int32, error)
 	ClaimPvpSeasonResult(userId int64, seasonId int32) error
 
 	EnsurePvpEntry(seasonId int32, userId int64, initialPoint int32, nowMillis int64) (PvpSeasonEntry, error)
