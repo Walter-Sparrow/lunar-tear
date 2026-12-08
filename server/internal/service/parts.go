@@ -1,10 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
 	"math/rand"
+	"slices"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/campaign"
@@ -215,13 +217,15 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 }
 
 func grantPartsSubStatus(user *store.UserState, uuid string, level int32, partDef masterdata.EntityMParts, nowMillis int64) {
-	slot, ok := partslottery.SubStatusSlotOf(level)
-	if !ok {
+	openSlot, raise := partslottery.SubStatusActionOf(level, func(slot int32) bool {
+		_, exists := user.PartsStatusSubs[store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: slot}]
+		return exists
+	})
+	if raise {
+		raisePartsSubStatus(user, uuid, partDef, nowMillis)
 		return
 	}
-
-	key := store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: slot}
-	if _, exists := user.PartsStatusSubs[key]; exists {
+	if openSlot == 0 {
 		return
 	}
 
@@ -240,9 +244,40 @@ func grantPartsSubStatus(user *store.UserState, uuid string, level int32, partDe
 		return
 	}
 
-	user.PartsStatusSubs[key] = store.NewPartsStatusSub(uuid, slot, sub, nowMillis)
+	user.PartsStatusSubs[store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: openSlot}] = store.NewPartsStatusSub(uuid, openSlot, sub, nowMillis)
 	log.Printf("[PartsService] Enhance: opened sub-status slot=%d lotteryId=%d kind=%d calc=%d val=%d",
-		slot, sub.LotteryId, sub.Stat.Kind, sub.Stat.Calculation, sub.Value)
+		openSlot, sub.LotteryId, sub.Stat.Kind, sub.Stat.Calculation, sub.Value)
+}
+
+func raisePartsSubStatus(user *store.UserState, uuid string, partDef masterdata.EntityMParts, nowMillis int64) {
+	var keys []store.PartsStatusSubKey
+	for k := range user.PartsStatusSubs {
+		if k.UserPartsUuid == uuid {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+
+	slices.SortFunc(keys, func(a, b store.PartsStatusSubKey) int { return cmp.Compare(a.StatusIndex, b.StatusIndex) })
+	key := keys[rand.Intn(len(keys))]
+	sub := user.PartsStatusSubs[key]
+
+	added, ok := partslottery.RollSubStatusRaise(partDef.PartsStatusSubLotteryGroupId, partslottery.Stat{
+		Kind:        model.StatusKindType(sub.StatusKindType),
+		Calculation: model.StatusCalculationType(sub.StatusCalculationType),
+	})
+	if !ok {
+		return
+	}
+
+	sub.StatusChangeValue += added
+	sub.Level++
+	sub.LatestVersion = nowMillis
+	user.PartsStatusSubs[key] = sub
+	log.Printf("[PartsService] Enhance: raised sub-status slot=%d kind=%d calc=%d added=%d val=%d",
+		key.StatusIndex, sub.StatusKindType, sub.StatusCalculationType, added, sub.StatusChangeValue)
 }
 
 func (s *PartsServiceServer) ReplacePreset(ctx context.Context, req *pb.PartsReplacePresetRequest) (*pb.PartsReplacePresetResponse, error) {

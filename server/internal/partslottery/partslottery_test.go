@@ -140,25 +140,49 @@ func TestRollSubStatus(t *testing.T) {
 	}
 }
 
-func TestSubStatusSlotOf(t *testing.T) {
+func TestSubStatusActionOf(t *testing.T) {
 	tests := []struct {
-		level  int32
-		want   int32
-		wantOk bool
+		level     int32
+		filled    []int32
+		wantOpen  int32
+		wantRaise bool
 	}{
-		{1, 0, false},
-		{2, 0, false},
-		{3, 1, true},
-		{5, 0, false},
-		{6, 2, true},
-		{9, 3, true},
-		{12, 4, true},
-		{15, 0, false},
+		{1, nil, 0, false},
+		{2, []int32{1}, 0, false},
+		{3, nil, 1, false},
+		{3, []int32{1}, 0, true},
+		{5, []int32{1}, 0, false},
+		{6, []int32{1}, 2, false},
+		{6, []int32{1, 2}, 0, true},
+		{9, []int32{1, 2}, 3, false},
+		{12, []int32{1, 2, 3}, 4, false},
+		{12, []int32{1, 2, 3, 4}, 0, true},
+		{13, []int32{1, 2, 3, 4}, 0, false},
+		{15, nil, 0, true},
+		{15, []int32{1, 2, 3, 4}, 0, true},
 	}
 	for _, tt := range tests {
-		got, ok := SubStatusSlotOf(tt.level)
-		if ok != tt.wantOk || (ok && got != tt.want) {
-			t.Errorf("level %d: got (%d, %v), want (%d, %v)", tt.level, got, ok, tt.want, tt.wantOk)
+		open, raise := SubStatusActionOf(tt.level, func(slot int32) bool { return slices.Contains(tt.filled, slot) })
+		if open != tt.wantOpen || raise != tt.wantRaise {
+			t.Errorf("level %d filled %v: got (%d, %v), want (%d, %v)", tt.level, tt.filled, open, raise, tt.wantOpen, tt.wantRaise)
 		}
+	}
+}
+
+func TestRollSubStatusRaise(t *testing.T) {
+	for group, g := range subGroups {
+		for _, row := range statRows {
+			r := row.raises[g.valuesTier]
+			for range 100 {
+				got, ok := RollSubStatusRaise(group, row.stat)
+				if !ok || got < r.min || got > r.max || (got-r.min)%r.step != 0 {
+					t.Fatalf("group %d: raise %d of %v outside %+v", group, got, row.stat, r)
+				}
+			}
+		}
+	}
+
+	if _, ok := RollSubStatusRaise(5, statRows[0].stat); ok {
+		t.Error("unknown group rolled a raise")
 	}
 }
