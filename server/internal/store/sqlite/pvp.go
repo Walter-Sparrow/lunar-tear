@@ -10,9 +10,7 @@ import (
 )
 
 const pvpEntryRank = `(1 + (SELECT COUNT(*) FROM pvp_season_entries o
-	WHERE o.season_id = e.season_id AND (o.pvp_point > e.pvp_point
-		OR (o.pvp_point = e.pvp_point AND (o.point_updated_at < e.point_updated_at
-			OR (o.point_updated_at = e.point_updated_at AND o.user_id < e.user_id))))))`
+	WHERE o.season_id = e.season_id AND o.pvp_point > e.pvp_point))`
 
 const pvpEntryColumns = `e.season_id, e.user_id, e.pvp_point, e.point_updated_at,
 	e.attack_win_count, e.attack_lose_count, e.defense_win_count, e.defense_lose_count,
@@ -137,7 +135,7 @@ func raisePvpBestRank(tx *sql.Tx, seasonId int32, userId int64) (int32, error) {
 	return rank, nil
 }
 
-func (s *SQLiteStore) OpenPvpSeason(seasonId int32, nowMillis int64) error {
+func (s *SQLiteStore) OpenPvpSeason(seasonId int32, carryOver bool, nowMillis int64) error {
 	return inTx(s.db, func(tx *sql.Tx) error {
 		opened, err := exists(tx, `SELECT 1 FROM pvp_seasons WHERE season_id = ?`, seasonId)
 		if err != nil {
@@ -147,10 +145,12 @@ func (s *SQLiteStore) OpenPvpSeason(seasonId int32, nowMillis int64) error {
 			return nil
 		}
 
-		if _, err := tx.Exec(`INSERT INTO pvp_season_entries (season_id, user_id, pvp_point, point_updated_at)
-			SELECT ?, user_id, pvp_point, point_updated_at FROM pvp_season_entries
-			WHERE season_id = (SELECT season_id FROM pvp_seasons ORDER BY opened_at DESC, season_id DESC LIMIT 1)`, seasonId); err != nil {
-			return fmt.Errorf("carry over pvp entries: %w", err)
+		if carryOver {
+			if _, err := tx.Exec(`INSERT INTO pvp_season_entries (season_id, user_id, pvp_point, point_updated_at)
+				SELECT ?, user_id, pvp_point, point_updated_at FROM pvp_season_entries
+				WHERE season_id = (SELECT season_id FROM pvp_seasons ORDER BY opened_at DESC, season_id DESC LIMIT 1)`, seasonId); err != nil {
+				return fmt.Errorf("carry over pvp entries: %w", err)
+			}
 		}
 		if _, err := tx.Exec(`INSERT INTO pvp_seasons (season_id, opened_at) VALUES (?, ?)`, seasonId, nowMillis); err != nil {
 			return fmt.Errorf("insert pvp season: %w", err)
@@ -255,7 +255,7 @@ func (s *SQLiteStore) PvpEntryCount(seasonId int32) (int, error) {
 }
 
 func (s *SQLiteStore) PvpRankingPage(seasonId int32, rankFrom int32, limit int) ([]store.PvpSeasonEntry, error) {
-	rows, err := s.db.Query(`SELECT `+pvpEntryColumns+`, ROW_NUMBER() OVER (ORDER BY e.pvp_point DESC, e.point_updated_at, e.user_id)
+	rows, err := s.db.Query(`SELECT `+pvpEntryColumns+`, RANK() OVER (ORDER BY e.pvp_point DESC)
 		FROM pvp_season_entries e WHERE e.season_id = ?1
 		ORDER BY e.pvp_point DESC, e.point_updated_at, e.user_id
 		LIMIT ?2 OFFSET ?3`, seasonId, limit, rankFrom-1)

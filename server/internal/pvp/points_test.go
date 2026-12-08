@@ -13,25 +13,21 @@ func TestSettle(t *testing.T) {
 		attackerWon                            bool
 		wantAttackerChange, wantOpponentChange int32
 	}{
-		{"win at the initial points", InitialPoints, InitialPoints, true, 144, -144},
-		{"win against a weaker opponent one step down", 16644, 16500, true, 132, -132},
-		{"win at the gap of one step up", 16500, 16644, true, 156, -156},
-		{"truncation toward zero for a small positive gap", 20000, 20143, true, 144, -144},
-		{"truncation toward zero for a small negative gap", 20143, 20000, true, 144, -144},
-		{"win at the lower clamp", 21216, 20064, true, 48, -48},
-		{"win far beyond the lower clamp", 21216, 5000, true, 48, -48},
-		{"win at the upper clamp", 20000, 21152, true, 240, -240},
-		{"win far beyond the upper clamp", 20000, 40000, true, 240, -240},
-		{"win with a gap of 576 to 719 above", 53232, 53808, true, 192, -192},
-		{"win with a gap of 719 above", 53232, 53951, true, 192, -192},
-		{"win with a gap of 720 above", 53232, 53952, true, 204, -204},
-		{"loss at parity", 20000, 20000, false, -144, 144},
-		{"loss against a much weaker opponent", 21216, 20064, false, -240, 240},
-		{"loss against a much stronger opponent", 20000, 21152, false, -48, 48},
-		{"attacker floor at zero on a loss", 100, 100, false, -100, 144},
-		{"defender floor at zero on a win", 100, 100, true, 144, -100},
-		{"both at zero on a win", 0, 0, true, 144, 0},
-		{"attacker at zero cannot lose more", 0, 5000, false, 0, 48},
+		{"even match win", 20000, 20000, true, 204, -204},
+		{"even match loss", 20000, 20000, false, -204, 204},
+		{"a gap of 287 is no step", 20000, 20287, true, 204, -204},
+		{"a gap of -287 is no step", 20000, 19713, true, 204, -204},
+		{"a gap of 288 is one step", 20000, 20288, true, 216, -216},
+		{"a gap of -288 is minus one step", 20000, 19712, true, 192, -192},
+		{"a stronger opponent makes a loss cheaper", 20000, 20288, false, -192, 192},
+		{"a lead of 600 lost", 20600, 20000, false, -228, 228},
+		{"win clamps at the upper limit", 20000, 40000, true, 276, -276},
+		{"loss clamps at the upper limit", 20000, 40000, false, -132, 132},
+		{"win clamps at the lower limit", 40000, 20000, true, 12, -12},
+		{"loss clamps at the lower limit", 40000, 20000, false, -396, 396},
+		{"attacker floor at zero on a loss", 100, 100, false, -100, 204},
+		{"defender floor at zero on a win", 100, 100, true, 204, -100},
+		{"both at zero on a win", 0, 0, true, 204, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,6 +42,26 @@ func TestSettle(t *testing.T) {
 				t.Errorf("Settle = %+v, want %+v", got, want)
 			}
 		})
+	}
+}
+
+func TestSeasonStartPoints(t *testing.T) {
+	tests := []struct {
+		maxDeckPower int32
+		want         int32
+	}{
+		{0, 18000},
+		{119999, 18000},
+		{120000, 22000},
+		{219999, 22000},
+		{220000, 29000},
+		{319999, 29000},
+		{320000, 36000},
+	}
+	for _, tt := range tests {
+		if got := SeasonStartPoints(tt.maxDeckPower); got != tt.want {
+			t.Errorf("SeasonStartPoints(%d) = %d, want %d", tt.maxDeckPower, got, tt.want)
+		}
 	}
 }
 

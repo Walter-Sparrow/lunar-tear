@@ -7,6 +7,7 @@ import (
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/pvp"
 	"lunar-tear/server/internal/store"
@@ -179,7 +180,13 @@ func (s *PvpServiceServer) resolveAbandonedBattle(userId int64, state arenaState
 }
 
 func (s *PvpServiceServer) concludeBattle(userId int64, battle store.PvpBattle, attackerWon bool, state arenaState) (store.PvpBattleResult, int32, error) {
-	result, err := s.arena.FinishPvpBattle(battle.BattleId, attackerWon, state.seasonId(), state.weeklyVersion, state.nowMillis, settleAttack)
+	seasonId := state.seasonId()
+	// A battle that crosses the weekly boundary awards no points, so it is voided like one that outlives its season.
+	if gametime.WeeklyVersion(battle.StartedAt) != state.weeklyVersion {
+		seasonId = 0
+	}
+
+	result, err := s.arena.FinishPvpBattle(battle.BattleId, attackerWon, seasonId, state.weeklyVersion, state.nowMillis, settleAttack)
 	if err != nil {
 		return result, 0, fmt.Errorf("finish pvp battle: %w", err)
 	}

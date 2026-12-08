@@ -59,7 +59,7 @@ func (c arenaClock) openArena() (arenaState, error) {
 
 	state.season, state.active = pvp.SeasonAt(state.cat.Pvp.Seasons, state.nowMillis)
 	if state.active {
-		if err := c.arena.OpenPvpSeason(state.season.PvpSeasonId, state.nowMillis); err != nil {
+		if err := c.arena.OpenPvpSeason(state.season.PvpSeasonId, state.season.PvpInitialPointAdditionGroupId == 0, state.nowMillis); err != nil {
 			return state, fmt.Errorf("open pvp season: %w", err)
 		}
 	}

@@ -23,8 +23,8 @@ const (
 	botWeakPercent     = 80
 	botMiddlePercent   = 90
 	botStrongPercent   = 100
-	botWeakPointsGap   = 288
-	botMiddlePointsGap = 144
+	botWeakPointsGap   = 2 * gapPerStep
+	botMiddlePointsGap = gapPerStep
 	botStrongPointsGap = 0
 )
 

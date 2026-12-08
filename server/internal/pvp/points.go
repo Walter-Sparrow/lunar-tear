@@ -6,14 +6,39 @@ import (
 
 const InitialPoints int32 = 16500
 
-// Footage of the original game shows 144 points for a win at equal points and 48 as
-// the smallest win. The step of 12 per 144 points of gap and the largest amount (240)
-// are fitted to five known results and may need retuning.
+// The official notices give these starting points for
+// PvpInitialPointAdditionGroupId 1, the only group that exists; the master data has no table for it.
+type seasonStartBracket struct {
+	minDeckPower int32
+	points       int32
+}
+
+var seasonStartBrackets = []seasonStartBracket{
+	{320000, 36000},
+	{220000, 29000},
+	{120000, 22000},
+	{0, 18000},
+}
+
+func SeasonStartPoints(maxDeckPower int32) int32 {
+	for _, bracket := range seasonStartBrackets {
+		if maxDeckPower >= bracket.minDeckPower {
+			return bracket.points
+		}
+	}
+
+	return seasonStartBrackets[len(seasonStartBrackets)-1].points
+}
+
+// Footage of the original game with both players' points known shows an even match paying 204 for
+// a win and costing 204 for a loss, a 600-point lead lost costing 228, every amount a multiple of 12
+// and wins from 48 to 276. The step of 288 points and the limits are fitted to that and may need retuning.
 const (
-	pointsPerStep    int32 = 12
-	parityMultiplier int32 = 12
-	gapPerStep       int32 = 144
-	gapLimit         int32 = 1152
+	pointsPerStep  int32 = 12
+	gapPerStep     int32 = 288
+	stepLowerLimit int32 = -16
+	stepUpperLimit int32 = 6
+	pointsBase     int32 = 204
 )
 
 type Settlement struct {
@@ -24,16 +49,15 @@ type Settlement struct {
 }
 
 func Settle(attackerPoints, opponentPoints int32, attackerWon bool) Settlement {
-	gap := min(max(opponentPoints-attackerPoints, -gapLimit), gapLimit)
-	steps := gap / gapPerStep
+	steps := min(max((opponentPoints-attackerPoints)/gapPerStep, stepLowerLimit), stepUpperLimit)
 
 	if attackerWon {
-		amount := pointsPerStep * (parityMultiplier + steps)
+		amount := pointsBase + pointsPerStep*steps
 
 		return settlement(attackerPoints, amount, opponentPoints, -amount)
 	}
 
-	amount := pointsPerStep * (parityMultiplier - steps)
+	amount := pointsBase - pointsPerStep*steps
 
 	return settlement(attackerPoints, -amount, opponentPoints, amount)
 }

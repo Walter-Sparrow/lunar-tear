@@ -434,12 +434,12 @@ func TestBotPointsAndCountPerTier(t *testing.T) {
 		count      int
 		wantPoints []int32
 	}{
-		{"three bots", 1000, 3, []int32{712, 856, 1000}},
-		{"two bots are the two weakest tiers", 1000, 2, []int32{712, 856}},
-		{"one bot is the weakest tier", 1000, 1, []int32{712}},
-		{"points never go below zero", 200, 3, []int32{0, 56, 200}},
+		{"three bots", 1000, 3, []int32{424, 712, 1000}},
+		{"two bots are the two weakest tiers", 1000, 2, []int32{424, 712}},
+		{"one bot is the weakest tier", 1000, 1, []int32{424}},
+		{"points never go below zero", 300, 3, []int32{0, 12, 300}},
 		{"nothing wanted", 1000, 0, nil},
-		{"more than three are capped", 1000, 5, []int32{712, 856, 1000}},
+		{"more than three are capped", 1000, 5, []int32{424, 712, 1000}},
 	}
 
 	cat, pairings := botCatalogs()

@@ -111,7 +111,7 @@ type PvpWeeklyStanding struct {
 }
 
 type PvpRepository interface {
-	OpenPvpSeason(seasonId int32, nowMillis int64) error
+	OpenPvpSeason(seasonId int32, carryOver bool, nowMillis int64) error
 	PvpOpenSeasonIds() ([]int32, error)
 	ClosePvpSeason(seasonId int32, nowMillis int64) error
 	PvpUnclaimedSeasonResults(userId int64) ([]PvpSeasonResult, error)

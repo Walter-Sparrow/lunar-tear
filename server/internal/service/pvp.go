@@ -39,8 +39,26 @@ func arenaClosed(ctx context.Context) error {
 	return apbError(ctx, model.ScreenTransitionTypeFunctionTop, model.NetworkMessageCodeTimeLimitExceeded)
 }
 
+func (s *PvpServiceServer) initialPoints(state arenaState, userId int64) (int32, error) {
+	if state.season.PvpInitialPointAdditionGroupId == 0 {
+		return pvp.InitialPoints, nil
+	}
+
+	cards, err := s.users.LoadUserCards([]int64{userId})
+	if err != nil {
+		return 0, fmt.Errorf("load user card: %w", err)
+	}
+
+	return pvp.SeasonStartPoints(cards[userId].MaxDeckPower), nil
+}
+
 func (s *PvpServiceServer) ensureEntry(state arenaState, userId int64) (store.PvpSeasonEntry, error) {
-	entry, err := s.arena.EnsurePvpEntry(state.season.PvpSeasonId, userId, pvp.InitialPoints, state.nowMillis)
+	initialPoints, err := s.initialPoints(state, userId)
+	if err != nil {
+		return store.PvpSeasonEntry{}, err
+	}
+
+	entry, err := s.arena.EnsurePvpEntry(state.season.PvpSeasonId, userId, initialPoints, state.nowMillis)
 	if err != nil {
 		return entry, fmt.Errorf("ensure pvp entry: %w", err)
 	}
