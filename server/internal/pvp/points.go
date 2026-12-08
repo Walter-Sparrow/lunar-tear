@@ -35,14 +35,14 @@ func SeasonStartPoints(maxDeckPower int32) int32 {
 }
 
 // Footage of the original game with both players' points known shows an even match paying 204 for
-// a win and costing 204 for a loss, a 600-point lead lost costing 228, every amount a multiple of 12
-// and wins from 48 to 276. The step of 288 points and the limits are fitted to that and may need retuning.
+// a win and costing 204 for a loss, every amount a multiple of 12, wins from 48 to 336 and a
+// 600-point lead lost costing 228. The step of 288 points is fitted to that and may need retuning;
+// the floor of 12 is what players recall as the smallest change.
 const (
-	pointsPerStep  int32 = 12
-	gapPerStep     int32 = 288
-	stepLowerLimit int32 = -16
-	stepUpperLimit int32 = 6
-	pointsBase     int32 = 204
+	pointsPerStep int32 = 12
+	gapPerStep    int32 = 288
+	pointsBase    int32 = 204
+	minAmount     int32 = 12
 )
 
 type Settlement struct {
@@ -53,15 +53,15 @@ type Settlement struct {
 }
 
 func Settle(attackerPoints, opponentPoints int32, attackerWon bool) Settlement {
-	steps := min(max((opponentPoints-attackerPoints)/gapPerStep, stepLowerLimit), stepUpperLimit)
+	steps := (opponentPoints - attackerPoints) / gapPerStep
 
 	if attackerWon {
-		amount := pointsBase + pointsPerStep*steps
+		amount := max(pointsBase+pointsPerStep*steps, minAmount)
 
 		return settlement(attackerPoints, amount, opponentPoints, -amount)
 	}
 
-	amount := pointsBase - pointsPerStep*steps
+	amount := max(pointsBase-pointsPerStep*steps, minAmount)
 
 	return settlement(attackerPoints, -amount, opponentPoints, amount)
 }

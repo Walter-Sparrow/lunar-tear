@@ -20,10 +20,9 @@ func TestSettle(t *testing.T) {
 		{"a negative gap truncates toward zero", 20000, 19713, true, 204, -204},
 		{"a negative step", 20000, 19712, true, 192, -192},
 		{"a loss against a stronger opponent is cheaper", 20000, 20288, false, -192, 192},
-		{"win clamps at the upper limit", 20000, 40000, true, 276, -276},
-		{"loss clamps at the upper limit", 20000, 40000, false, -132, 132},
-		{"win clamps at the lower limit", 40000, 20000, true, 12, -12},
-		{"loss clamps at the lower limit", 40000, 20000, false, -396, 396},
+		{"a win far above the old cap", 20000, 23168, true, 336, -336},
+		{"a win has a floor of 12", 40000, 20000, true, 12, -12},
+		{"a loss has a floor of 12", 20000, 40000, false, -12, 12},
 		{"nobody goes below zero", 100, 100, false, -100, 204},
 	}
 	for _, tt := range tests {
