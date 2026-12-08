@@ -8,20 +8,20 @@ import (
 const MatchingSlots = 3
 
 type Candidate struct {
-	UserId int64
-	Grade  int32
-	Rank   int32
+	Id    int64
+	Grade int32
+	Rank  int32
 }
 
-func SelectOpponents(grade, rank int32, candidates []Candidate, shownUserIds []int64, slots int, rng *rand.Rand) []int64 {
-	shown := make(map[int64]bool, len(shownUserIds))
-	for _, userId := range shownUserIds {
-		shown[userId] = true
+func SelectOpponents(grade, rank int32, candidates []Candidate, shownIds []int64, slots int, rng *rand.Rand) []int64 {
+	shown := make(map[int64]bool, len(shownIds))
+	for _, id := range shownIds {
+		shown[id] = true
 	}
 
 	var fresh, repeat []Candidate
 	for _, candidate := range candidates {
-		if shown[candidate.UserId] {
+		if shown[candidate.Id] {
 			repeat = append(repeat, candidate)
 		} else {
 			fresh = append(fresh, candidate)
@@ -48,13 +48,13 @@ func pickFrom(pool []Candidate, grade, rank int32, slots int, rng *rand.Rand) []
 		}
 	}
 
-	sort.Slice(sameGrade, func(i, j int) bool { return sameGrade[i].UserId < sameGrade[j].UserId })
+	sort.Slice(sameGrade, func(i, j int) bool { return sameGrade[i].Id < sameGrade[j].Id })
 	picked := make([]int64, 0, slots)
 	for _, i := range rng.Perm(len(sameGrade)) {
 		if len(picked) == slots {
 			return picked
 		}
-		picked = append(picked, sameGrade[i].UserId)
+		picked = append(picked, sameGrade[i].Id)
 	}
 
 	sort.Slice(otherGrades, func(i, j int) bool {
@@ -62,13 +62,13 @@ func pickFrom(pool []Candidate, grade, rank int32, slots int, rng *rand.Rand) []
 		if distI != distJ {
 			return distI < distJ
 		}
-		return otherGrades[i].UserId < otherGrades[j].UserId
+		return otherGrades[i].Id < otherGrades[j].Id
 	})
 	for _, candidate := range otherGrades {
 		if len(picked) == slots {
 			break
 		}
-		picked = append(picked, candidate.UserId)
+		picked = append(picked, candidate.Id)
 	}
 
 	return picked

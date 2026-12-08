@@ -4,6 +4,10 @@ import "lunar-tear/server/internal/model"
 
 const PvpBotIdBase int64 = 900_000_000_000
 
+func IsPvpBotId(id int64) bool {
+	return id > PvpBotIdBase
+}
+
 type PvpSettleFunc func(attackerPoint, opponentPoint int32, attackerWon bool) (attackerAfter, opponentAfter int32)
 
 type PvpSeasonEntry struct {
@@ -34,6 +38,27 @@ type PvpMatchCandidate struct {
 	Rank     int32
 }
 
+type PvpBotCandidate struct {
+	BotId    int64
+	PvpPoint int32
+	Rank     int32
+}
+
+type PvpPointRange struct {
+	Lower int32
+	Upper int32
+}
+
+type PvpRankingRow struct {
+	Rank                  int32
+	PvpPoint              int32
+	UserId                int64
+	BotId                 int64
+	Name                  string
+	DeckPower             int32
+	MostPowerfulCostumeId int32
+}
+
 type PvpMatchingSlot struct {
 	Slot           int32
 	OpponentUserId int64
@@ -42,7 +67,7 @@ type PvpMatchingSlot struct {
 
 type PvpBot struct {
 	BotId                    int64
-	OwnerUserId              int64
+	SeasonId                 int32
 	Name                     string
 	Level                    int32
 	PvpPoint                 int32
@@ -51,7 +76,6 @@ type PvpBot struct {
 	CostumeIds               []int32
 	MainWeaponAttributeTypes []int32
 	Deck                     []byte
-	CreatedAt                int64
 }
 
 type PvpBattleStart struct {
@@ -120,15 +144,17 @@ type PvpRepository interface {
 	EnsurePvpEntry(seasonId int32, userId int64, initialPoint int32, nowMillis int64) (PvpSeasonEntry, error)
 	PvpEntry(seasonId int32, userId int64) (PvpSeasonEntry, bool, error)
 	PvpEntryCount(seasonId int32) (int, error)
-	PvpRankingPage(seasonId int32, rankFrom int32, limit int) ([]PvpSeasonEntry, error)
+	PvpRankingPage(seasonId int32, rankFrom int32, limit int) ([]PvpRankingRow, error)
 	PvpRankForPoint(seasonId int32, point int32) (int32, error)
 	PvpMatchCandidates(seasonId int32, userId int64) ([]PvpMatchCandidate, error)
+	PvpBotCandidates(seasonId int32, sameGrade PvpPointRange, excludedBotIds []int64, limit int) ([]PvpBotCandidate, error)
 
 	PvpMatching(userId int64) ([]PvpMatchingSlot, error)
 	ReplacePvpMatching(userId int64, slots []PvpMatchingSlot) error
-	CreatePvpBot(bot PvpBot) (int64, error)
+	PvpBotLadderExists(seasonId int32) (bool, error)
+	CreatePvpBotLadder(seasonId int32, bots []PvpBot) error
 	PvpBot(botId int64) (PvpBot, bool, error)
-	DeletePvpBotsOf(ownerUserId int64) error
+	PvpBotDeck(botId int64) ([]byte, bool, error)
 
 	StartPvpBattle(start PvpBattleStart) (int64, error)
 	PvpInProgressBattle(attackerUserId int64) (PvpBattle, bool, error)
@@ -137,5 +163,5 @@ type PvpRepository interface {
 	PvpDefenseLog(userId int64, seasonId int32, limit int) ([]PvpBattle, error)
 
 	SettlePvpWeeks(currentWeeklyVersion, nowMillis int64) error
-	PvpWeeklyStandings(userId int64) ([]PvpWeeklyStanding, error)
+	PvpPendingWeeklyStandings(userId int64) ([]PvpWeeklyStanding, error)
 }

@@ -38,7 +38,12 @@ func (s *UserServiceServer) botProfile(botId int64) (*pb.GetUserProfileResponse,
 		return nil, false, nil
 	}
 
-	deck, err := pvp.DecodeDeck(bot.Deck)
+	encodedDeck, _, err := s.arena.PvpBotDeck(botId)
+	if err != nil {
+		return nil, false, fmt.Errorf("load pvp bot deck: %w", err)
+	}
+
+	deck, err := pvp.DecodeDeck(encodedDeck)
 	if err != nil {
 		return nil, false, err
 	}

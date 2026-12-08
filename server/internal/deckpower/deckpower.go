@@ -18,6 +18,7 @@ type actor struct {
 
 	own      []masterdata.AbilityStatusEffect
 	other    []masterdata.AbilityStatusEffect
+	pooled   []masterdata.AbilityStatusEffect
 	passives []int32
 	power    stats
 }
@@ -58,6 +59,19 @@ func Calculate(deck []*pb.PvpDeckCharacter, cat *masterdata.DeckPowerCatalog) Re
 	}
 
 	return result
+}
+
+func CostumePower(character *pb.PvpDeckCharacter, cat *masterdata.DeckPowerCatalog) int32 {
+	costume, known := cat.Costume.Costumes[character.GetCostume().GetCostumeId()]
+	if !known {
+		return 0
+	}
+
+	a := &actor{character: character, costume: costume}
+	a.collectAbilities(cat)
+	a.power = a.basePower(cat)
+
+	return a.power.hp + a.power.attack + a.power.vitality + a.skillsPower([]*actor{a}, cat)
 }
 
 func newActor(character *pb.PvpDeckCharacter, cat *masterdata.DeckPowerCatalog) *actor {

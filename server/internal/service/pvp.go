@@ -72,13 +72,14 @@ func newArenaRng() *rand.Rand {
 
 func opponentCatalogs(cat *runtime.Catalogs) pvp.OpponentCatalogs {
 	return pvp.OpponentCatalogs{
-		Opponent:     cat.PvpOpponent,
-		Costume:      cat.Costume,
-		CostumeBonus: cat.CostumeBonus,
-		Weapon:       cat.Weapon,
-		Parts:        cat.Parts,
-		Companion:    cat.Companion,
-		DeckPower:    cat.DeckPower,
+		Opponent:       cat.PvpOpponent,
+		Costume:        cat.Costume,
+		CostumeBonus:   cat.CostumeBonus,
+		CharacterBoard: cat.CharacterBoard,
+		Weapon:         cat.Weapon,
+		Parts:          cat.Parts,
+		Companion:      cat.Companion,
+		DeckPower:      cat.DeckPower,
 	}
 }
 
@@ -129,7 +130,7 @@ func (s *PvpServiceServer) GetRanking(ctx context.Context, req *pb.GetRankingReq
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	seasonId := state.season.PvpSeasonId
 
-	entries, err := s.arena.PvpRankingPage(seasonId, max(req.RankFrom, 1), rankingPageSize)
+	ranking, err := s.arena.PvpRankingPage(seasonId, max(req.RankFrom, 1), rankingPageSize)
 	if err != nil {
 		return nil, fmt.Errorf("load pvp ranking page: %w", err)
 	}
@@ -144,9 +145,11 @@ func (s *PvpServiceServer) GetRanking(ctx context.Context, req *pb.GetRankingReq
 		return nil, fmt.Errorf("load own pvp entry: %w", err)
 	}
 
-	userIds := make([]int64, len(entries))
-	for i, entry := range entries {
-		userIds[i] = entry.UserId
+	var userIds []int64
+	for _, row := range ranking {
+		if row.UserId != 0 {
+			userIds = append(userIds, row.UserId)
+		}
 	}
 
 	cards, err := s.users.LoadUserCards(userIds)
@@ -155,16 +158,28 @@ func (s *PvpServiceServer) GetRanking(ctx context.Context, req *pb.GetRankingReq
 	}
 
 	rows := []*pb.RankingUser{}
-	for _, entry := range entries {
-		card, ok := cards[entry.UserId]
+	for _, row := range ranking {
+		if row.BotId != 0 {
+			rows = append(rows, &pb.RankingUser{
+				Rank:              row.Rank,
+				PlayerId:          row.BotId,
+				Name:              row.Name,
+				PvpPoint:          row.PvpPoint,
+				DeckPower:         row.DeckPower,
+				FavoriteCostumeId: row.MostPowerfulCostumeId,
+			})
+			continue
+		}
+
+		card, ok := cards[row.UserId]
 		if !ok {
 			continue
 		}
 		rows = append(rows, &pb.RankingUser{
-			Rank:              entry.Rank,
+			Rank:              row.Rank,
 			PlayerId:          card.PlayerId,
 			Name:              card.Name,
-			PvpPoint:          entry.PvpPoint,
+			PvpPoint:          row.PvpPoint,
 			DeckPower:         card.MaxDeckPower,
 			FavoriteCostumeId: card.FavoriteCostumeId,
 		})

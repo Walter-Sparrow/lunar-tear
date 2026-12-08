@@ -13,13 +13,14 @@ import (
 )
 
 type OpponentCatalogs struct {
-	Opponent     *masterdata.PvpOpponentCatalog
-	Costume      *masterdata.CostumeCatalog
-	CostumeBonus *masterdata.CostumeBonusCatalog
-	Weapon       *masterdata.WeaponCatalog
-	Parts        *masterdata.PartsCatalog
-	Companion    *masterdata.CompanionCatalog
-	DeckPower    *masterdata.DeckPowerCatalog
+	Opponent       *masterdata.PvpOpponentCatalog
+	Costume        *masterdata.CostumeCatalog
+	CostumeBonus   *masterdata.CostumeBonusCatalog
+	CharacterBoard *masterdata.CharacterBoardCatalog
+	Weapon         *masterdata.WeaponCatalog
+	Parts          *masterdata.PartsCatalog
+	Companion      *masterdata.CompanionCatalog
+	DeckPower      *masterdata.DeckPowerCatalog
 }
 
 type OpponentCard struct {
@@ -186,13 +187,18 @@ func weaponInfo(user store.UserState, weapon store.WeaponState, master masterdat
 }
 
 func weaponAwaken(user store.UserState, weapon store.WeaponState, cat OpponentCatalogs) (*pb.AwakenAbilityInfo, []*pb.AwakenStatusUpInfo) {
-	ability := &pb.AwakenAbilityInfo{}
 	if _, awakened := user.WeaponAwakens[weapon.UserWeaponUuid]; !awakened {
-		return ability, nil
+		return &pb.AwakenAbilityInfo{}, nil
 	}
 
+	return weaponAwakenEffects(weapon.WeaponId, cat)
+}
+
+func weaponAwakenEffects(weaponId int32, cat OpponentCatalogs) (*pb.AwakenAbilityInfo, []*pb.AwakenStatusUpInfo) {
+	ability := &pb.AwakenAbilityInfo{}
+
 	var statusUps costumebonus.Bonus
-	for _, effect := range cat.Opponent.WeaponAwakenEffects[cat.Weapon.AwakenByWeaponId[weapon.WeaponId].WeaponAwakenEffectGroupId] {
+	for _, effect := range cat.Opponent.WeaponAwakenEffects[cat.Weapon.AwakenByWeaponId[weaponId].WeaponAwakenEffectGroupId] {
 		switch model.WeaponAwakenEffectType(effect.WeaponAwakenEffectType) {
 		case model.WeaponAwakenEffectTypeAbility:
 			row, ok := cat.Opponent.WeaponAwakenAbilities[effect.WeaponAwakenEffectId]

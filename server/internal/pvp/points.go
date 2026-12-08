@@ -1,7 +1,11 @@
 package pvp
 
 import (
+	"math"
+	"slices"
+
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/store"
 )
 
 const InitialPoints int32 = 16500
@@ -90,6 +94,21 @@ func GradeFor(catalog *masterdata.PvpCatalog, gradeGroupId int32, points int32) 
 }
 
 const maxWinStreak int32 = 999
+
+func GradePointRange(catalog *masterdata.PvpCatalog, gradeGroupId int32, points int32) store.PvpPointRange {
+	grades := catalog.GradesByGroup[gradeGroupId]
+	grade, ok := GradeFor(catalog, gradeGroupId, points)
+	if !ok {
+		return store.PvpPointRange{Upper: math.MaxInt32}
+	}
+
+	next := slices.IndexFunc(grades, func(g masterdata.EntityMPvpGradeGroup) bool { return g.NecessaryPvpPoint > grade.NecessaryPvpPoint })
+	if next < 0 {
+		return store.PvpPointRange{Lower: grade.NecessaryPvpPoint, Upper: math.MaxInt32}
+	}
+
+	return store.PvpPointRange{Lower: grade.NecessaryPvpPoint, Upper: grades[next].NecessaryPvpPoint}
+}
 
 func NextWinStreak(storedStreak int32, updatedAtMillis, seasonStartMillis int64, attackerWon bool) int32 {
 	if updatedAtMillis < seasonStartMillis {

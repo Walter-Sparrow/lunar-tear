@@ -4,13 +4,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math/rand"
+	"strconv"
+	"strings"
 
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
 
 const pvpEntryRank = `(1 + (SELECT COUNT(*) FROM pvp_season_entries o
-	WHERE o.season_id = e.season_id AND o.pvp_point > e.pvp_point))`
+	WHERE o.season_id = e.season_id AND o.pvp_point > e.pvp_point)
+	+ (SELECT COUNT(*) FROM pvp_bots b
+	WHERE b.season_id = e.season_id AND b.pvp_point > e.pvp_point))`
 
 const pvpEntryColumns = `e.season_id, e.user_id, e.pvp_point, e.point_updated_at,
 	e.attack_win_count, e.attack_lose_count, e.defense_win_count, e.defense_lose_count,
@@ -251,34 +256,67 @@ func (s *SQLiteStore) PvpEntry(seasonId int32, userId int64) (store.PvpSeasonEnt
 }
 
 func (s *SQLiteStore) PvpEntryCount(seasonId int32) (int, error) {
-	return count(s.db, `SELECT COUNT(*) FROM pvp_season_entries WHERE season_id = ?`, seasonId)
+	return count(s.db, `SELECT (SELECT COUNT(*) FROM pvp_season_entries WHERE season_id = ?1)
+		+ (SELECT COUNT(*) FROM pvp_bots WHERE season_id = ?1)`, seasonId)
 }
 
-func (s *SQLiteStore) PvpRankingPage(seasonId int32, rankFrom int32, limit int) ([]store.PvpSeasonEntry, error) {
-	rows, err := s.db.Query(`SELECT `+pvpEntryColumns+`, RANK() OVER (ORDER BY e.pvp_point DESC)
-		FROM pvp_season_entries e WHERE e.season_id = ?1
-		ORDER BY e.pvp_point DESC, e.point_updated_at, e.user_id
-		LIMIT ?2 OFFSET ?3`, seasonId, limit, rankFrom-1)
+func (s *SQLiteStore) PvpRankingPage(seasonId int32, rankFrom int32, limit int) ([]store.PvpRankingRow, error) {
+	reach := int(rankFrom) - 1 + limit
+
+	rows, err := s.db.Query(`SELECT pvp_point, user_id, bot_id, name, deck_power, most_powerful_costume_id FROM (
+			SELECT * FROM (
+				SELECT e.pvp_point, e.user_id, 0 AS bot_id, e.point_updated_at, '' AS name, 0 AS deck_power, 0 AS most_powerful_costume_id
+				FROM pvp_season_entries e WHERE e.season_id = ?1 ORDER BY e.pvp_point DESC, e.point_updated_at, e.user_id LIMIT ?2)
+			UNION ALL
+			SELECT * FROM (
+				SELECT b.pvp_point, 0, b.bot_id, 0, b.name, b.deck_power, b.most_powerful_costume_id
+				FROM pvp_bots b WHERE b.season_id = ?1 ORDER BY b.pvp_point DESC, b.bot_id LIMIT ?2)
+		)
+		ORDER BY pvp_point DESC, bot_id != 0, point_updated_at, user_id, bot_id
+		LIMIT ?3 OFFSET ?4`, seasonId, reach, limit, rankFrom-1)
 	if err != nil {
 		return nil, fmt.Errorf("query pvp ranking: %w", err)
 	}
 	defer rows.Close()
 
-	entries := []store.PvpSeasonEntry{}
+	ranking := []store.PvpRankingRow{}
 	for rows.Next() {
-		entry, err := scanPvpEntry(rows)
-		if err != nil {
-			return nil, fmt.Errorf("scan pvp ranking entry: %w", err)
+		var row store.PvpRankingRow
+		if err := rows.Scan(&row.PvpPoint, &row.UserId, &row.BotId, &row.Name, &row.DeckPower, &row.MostPowerfulCostumeId); err != nil {
+			return nil, fmt.Errorf("scan pvp ranking row: %w", err)
 		}
-		entries = append(entries, entry)
+		ranking = append(ranking, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ranking) == 0 {
+		return ranking, nil
 	}
 
-	return entries, rows.Err()
+	first, err := s.PvpRankForPoint(seasonId, ranking[0].PvpPoint)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := range ranking {
+		switch {
+		case i == 0:
+			ranking[i].Rank = first
+		case ranking[i].PvpPoint == ranking[i-1].PvpPoint:
+			ranking[i].Rank = ranking[i-1].Rank
+		default:
+			ranking[i].Rank = rankFrom + int32(i)
+		}
+	}
+
+	return ranking, nil
 }
 
 func (s *SQLiteStore) PvpRankForPoint(seasonId int32, point int32) (int32, error) {
 	var rank int32
-	if err := s.db.QueryRow(`SELECT 1 + COUNT(*) FROM pvp_season_entries WHERE season_id = ? AND pvp_point > ?`,
+	if err := s.db.QueryRow(`SELECT 1 + (SELECT COUNT(*) FROM pvp_season_entries WHERE season_id = ?1 AND pvp_point > ?2)
+		+ (SELECT COUNT(*) FROM pvp_bots WHERE season_id = ?1 AND pvp_point > ?2)`,
 		seasonId, point).Scan(&rank); err != nil {
 		return 0, fmt.Errorf("query pvp rank for point: %w", err)
 	}
@@ -313,6 +351,71 @@ func (s *SQLiteStore) PvpMatchCandidates(seasonId int32, userId int64) ([]store.
 	}
 
 	return candidates, rows.Err()
+}
+
+func (s *SQLiteStore) PvpBotCandidates(seasonId int32, sameGrade store.PvpPointRange, excludedBotIds []int64, limit int) ([]store.PvpBotCandidate, error) {
+	excluded := ""
+	if len(excludedBotIds) > 0 {
+		ids := make([]string, len(excludedBotIds))
+		for i, id := range excludedBotIds {
+			ids[i] = strconv.FormatInt(id, 10)
+		}
+		excluded = ` AND bot_id NOT IN (` + strings.Join(ids, ",") + `)`
+	}
+
+	inGrade := `season_id = ?1 AND pvp_point >= ?2 AND pvp_point < ?3` + excluded
+	gradeSize, err := count(s.db, `SELECT COUNT(*) FROM pvp_bots WHERE `+inGrade, seasonId, sameGrade.Lower, sameGrade.Upper)
+	if err != nil {
+		return nil, err
+	}
+
+	var picked []store.PvpBotCandidate
+	pick := func(query string, args ...any) error {
+		rows, err := s.db.Query(query, args...)
+		if err != nil {
+			return fmt.Errorf("query pvp bot candidates: %w", err)
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var candidate store.PvpBotCandidate
+			if err := rows.Scan(&candidate.BotId, &candidate.PvpPoint); err != nil {
+				return fmt.Errorf("scan pvp bot candidate: %w", err)
+			}
+			picked = append(picked, candidate)
+		}
+
+		return rows.Err()
+	}
+
+	for _, offset := range rand.Perm(gradeSize)[:min(limit, gradeSize)] {
+		if err := pick(`SELECT bot_id, pvp_point FROM pvp_bots WHERE `+inGrade+` ORDER BY pvp_point DESC LIMIT 1 OFFSET ?4`,
+			seasonId, sameGrade.Lower, sameGrade.Upper, offset); err != nil {
+			return nil, err
+		}
+	}
+	if err := pick(`SELECT bot_id, pvp_point FROM pvp_bots WHERE season_id = ?1 AND pvp_point >= ?2`+excluded+` ORDER BY pvp_point, bot_id LIMIT ?3`,
+		seasonId, sameGrade.Upper, limit); err != nil {
+		return nil, err
+	}
+	if err := pick(`SELECT bot_id, pvp_point FROM pvp_bots WHERE season_id = ?1 AND pvp_point < ?2`+excluded+` ORDER BY pvp_point DESC, bot_id LIMIT ?3`,
+		seasonId, sameGrade.Lower, limit); err != nil {
+		return nil, err
+	}
+
+	ranks := map[int32]int32{}
+	for i := range picked {
+		rank, known := ranks[picked[i].PvpPoint]
+		if !known {
+			if rank, err = s.PvpRankForPoint(seasonId, picked[i].PvpPoint); err != nil {
+				return nil, err
+			}
+			ranks[picked[i].PvpPoint] = rank
+		}
+		picked[i].Rank = rank
+	}
+
+	return picked, nil
 }
 
 func (s *SQLiteStore) PvpMatching(userId int64) ([]store.PvpMatchingSlot, error) {
@@ -355,41 +458,67 @@ func (s *SQLiteStore) ReplacePvpMatching(userId int64, slots []store.PvpMatching
 	})
 }
 
-func (s *SQLiteStore) CreatePvpBot(bot store.PvpBot) (int64, error) {
-	costumeIds, err := json.Marshal(bot.CostumeIds)
-	if err != nil {
-		return 0, fmt.Errorf("encode bot costume ids: %w", err)
-	}
-	attributeTypes, err := json.Marshal(bot.MainWeaponAttributeTypes)
-	if err != nil {
-		return 0, fmt.Errorf("encode bot attribute types: %w", err)
-	}
+func (s *SQLiteStore) PvpBotLadderExists(seasonId int32) (bool, error) {
+	return exists(s.db, `SELECT 1 FROM pvp_bots WHERE season_id = ? LIMIT 1`, seasonId)
+}
 
-	return inTxResult(s.db, func(tx *sql.Tx) (int64, error) {
-		var botId int64
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(bot_id), ?1) + 1 FROM pvp_bots WHERE bot_id > ?1`, store.PvpBotIdBase).Scan(&botId); err != nil {
-			return 0, fmt.Errorf("allocate pvp bot id: %w", err)
+func (s *SQLiteStore) CreatePvpBotLadder(seasonId int32, bots []store.PvpBot) error {
+	return inTx(s.db, func(tx *sql.Tx) error {
+		created, err := exists(tx, `SELECT 1 FROM pvp_bots WHERE season_id = ? LIMIT 1`, seasonId)
+		if err != nil {
+			return err
+		}
+		if created {
+			return nil
 		}
 
-		if _, err := tx.Exec(`INSERT INTO pvp_bots (bot_id, owner_user_id, name, level, pvp_point, deck_power,
-				most_powerful_costume_id, costume_ids, main_weapon_attribute_types, deck, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			botId, bot.OwnerUserId, bot.Name, bot.Level, bot.PvpPoint, bot.DeckPower,
-			bot.MostPowerfulCostumeId, string(costumeIds), string(attributeTypes), bot.Deck, bot.CreatedAt); err != nil {
-			return 0, fmt.Errorf("insert pvp bot: %w", err)
+		var lastBotId int64
+		if err := tx.QueryRow(`SELECT MAX(?1, COALESCE((SELECT MAX(bot_id) FROM pvp_bots), 0),
+				COALESCE((SELECT MAX(defender_bot_id) FROM pvp_battles), 0))`, store.PvpBotIdBase).Scan(&lastBotId); err != nil {
+			return fmt.Errorf("allocate pvp bot ids: %w", err)
 		}
 
-		return botId, nil
+		if _, err := tx.Exec(`DELETE FROM pvp_bots WHERE season_id != ?
+			AND NOT EXISTS (SELECT 1 FROM pvp_matchings m WHERE m.bot_id = pvp_bots.bot_id)
+			AND NOT EXISTS (SELECT 1 FROM pvp_battles b WHERE b.defender_bot_id = pvp_bots.bot_id)`, seasonId); err != nil {
+			return fmt.Errorf("delete old pvp bots: %w", err)
+		}
+
+		insert, err := tx.Prepare(`INSERT INTO pvp_bots (bot_id, season_id, name, level, pvp_point, deck_power,
+				most_powerful_costume_id, costume_ids, main_weapon_attribute_types, deck)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("prepare pvp bot insert: %w", err)
+		}
+		defer insert.Close()
+
+		for i, bot := range bots {
+			costumeIds, err := json.Marshal(bot.CostumeIds)
+			if err != nil {
+				return fmt.Errorf("encode bot costume ids: %w", err)
+			}
+			attributeTypes, err := json.Marshal(bot.MainWeaponAttributeTypes)
+			if err != nil {
+				return fmt.Errorf("encode bot attribute types: %w", err)
+			}
+
+			if _, err := insert.Exec(lastBotId+int64(i)+1, seasonId, bot.Name, bot.Level, bot.PvpPoint, bot.DeckPower,
+				bot.MostPowerfulCostumeId, string(costumeIds), string(attributeTypes), bot.Deck); err != nil {
+				return fmt.Errorf("insert pvp bot: %w", err)
+			}
+		}
+
+		return nil
 	})
 }
 
 func queryPvpBot(q queryer, botId int64) (store.PvpBot, bool, error) {
 	var bot store.PvpBot
 	var costumeIds, attributeTypes string
-	err := q.QueryRow(`SELECT bot_id, owner_user_id, name, level, pvp_point, deck_power, most_powerful_costume_id,
-			costume_ids, main_weapon_attribute_types, deck, created_at
-		FROM pvp_bots WHERE bot_id = ?`, botId).Scan(&bot.BotId, &bot.OwnerUserId, &bot.Name, &bot.Level, &bot.PvpPoint,
-		&bot.DeckPower, &bot.MostPowerfulCostumeId, &costumeIds, &attributeTypes, &bot.Deck, &bot.CreatedAt)
+	err := q.QueryRow(`SELECT bot_id, season_id, name, level, pvp_point, deck_power, most_powerful_costume_id,
+			costume_ids, main_weapon_attribute_types
+		FROM pvp_bots WHERE bot_id = ?`, botId).Scan(&bot.BotId, &bot.SeasonId, &bot.Name, &bot.Level, &bot.PvpPoint,
+		&bot.DeckPower, &bot.MostPowerfulCostumeId, &costumeIds, &attributeTypes)
 	if err == sql.ErrNoRows {
 		return bot, false, nil
 	}
@@ -411,16 +540,17 @@ func (s *SQLiteStore) PvpBot(botId int64) (store.PvpBot, bool, error) {
 	return queryPvpBot(s.db, botId)
 }
 
-func (s *SQLiteStore) DeletePvpBotsOf(ownerUserId int64) error {
-	return inTx(s.db, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`DELETE FROM pvp_bots WHERE owner_user_id = ?1
-			AND NOT EXISTS (SELECT 1 FROM pvp_matchings m WHERE m.user_id = ?1 AND m.bot_id = pvp_bots.bot_id)
-			AND NOT EXISTS (SELECT 1 FROM pvp_battles b WHERE b.defender_bot_id = pvp_bots.bot_id)`, ownerUserId); err != nil {
-			return fmt.Errorf("delete pvp bots: %w", err)
-		}
+func (s *SQLiteStore) PvpBotDeck(botId int64) ([]byte, bool, error) {
+	var deck []byte
+	err := s.db.QueryRow(`SELECT deck FROM pvp_bots WHERE bot_id = ?`, botId).Scan(&deck)
+	if err == sql.ErrNoRows {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("query pvp bot deck: %w", err)
+	}
 
-		return nil
-	})
+	return deck, true, nil
 }
 
 func (s *SQLiteStore) StartPvpBattle(start store.PvpBattleStart) (int64, error) {
@@ -551,6 +681,8 @@ func (s *SQLiteStore) FinishPvpBattle(battleId int64, attackerWon bool, currentS
 				if err := recordPvpDefense(tx, battle, defender.PvpPoint, result.DefenderAfterPoint, attackerWon, nowMillis); err != nil {
 					return store.PvpBattleResult{}, err
 				}
+			} else if _, err := tx.Exec(`UPDATE pvp_bots SET pvp_point = ? WHERE bot_id = ?`, result.DefenderAfterPoint, battle.DefenderBotId); err != nil {
+				return store.PvpBattleResult{}, fmt.Errorf("update pvp bot points: %w", err)
 			}
 
 			if result.AttackerAfterRank, err = raisePvpBestRank(tx, battle.SeasonId, battle.AttackerUserId); err != nil {
@@ -630,9 +762,11 @@ func (s *SQLiteStore) SettlePvpWeeks(currentWeeklyVersion, nowMillis int64) erro
 	})
 }
 
-func (s *SQLiteStore) PvpWeeklyStandings(userId int64) ([]store.PvpWeeklyStanding, error) {
-	rows, err := s.db.Query(`SELECT weekly_version, season_id, final_point, final_rank FROM pvp_weekly_standings
-		WHERE user_id = ? ORDER BY weekly_version`, userId)
+func (s *SQLiteStore) PvpPendingWeeklyStandings(userId int64) ([]store.PvpWeeklyStanding, error) {
+	rows, err := s.db.Query(`SELECT s.weekly_version, s.season_id, s.final_point, s.final_rank FROM pvp_weekly_standings s
+		WHERE s.user_id = ?1 AND NOT EXISTS (SELECT 1 FROM user_pvp_weekly_results r
+			WHERE r.user_id = s.user_id AND r.pvp_weekly_version = s.weekly_version)
+		ORDER BY s.weekly_version`, userId)
 	if err != nil {
 		return nil, fmt.Errorf("query pvp weekly standings: %w", err)
 	}

@@ -128,7 +128,11 @@ func floored(value stats) stats {
 }
 
 func (a *actor) pool() []masterdata.AbilityStatusEffect {
-	return append(append([]masterdata.AbilityStatusEffect(nil), a.own...), a.other...)
+	if a.pooled == nil {
+		a.pooled = append(append(make([]masterdata.AbilityStatusEffect, 0, len(a.own)+len(a.other)), a.own...), a.other...)
+	}
+
+	return a.pooled
 }
 
 func (a *actor) costumeStatus(cat *masterdata.DeckPowerCatalog) stats {

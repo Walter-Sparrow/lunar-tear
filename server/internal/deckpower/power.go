@@ -108,8 +108,10 @@ func (a *actor) skillsPower(actors []*actor, cat *masterdata.DeckPowerCatalog) i
 		total += a.skillPower(actors, cat, skillId, level)
 	}
 
-	for _, skill := range a.weapons[0].info.GetWeaponSkill() {
-		total += a.skillPower(actors, cat, skill.GetSkillId(), skill.GetLevel())
+	if len(a.weapons) > 0 {
+		for _, skill := range a.weapons[0].info.GetWeaponSkill() {
+			total += a.skillPower(actors, cat, skill.GetSkillId(), skill.GetLevel())
+		}
 	}
 
 	if companion := a.character.GetCompanion(); companion != nil {
@@ -153,7 +155,7 @@ func (a *actor) skillDetailPower(actors []*actor, cat *masterdata.DeckPowerCatal
 			if other == nil || (referenceType == model.PowerCalculationReferenceStatusTypeSelf && other != a) {
 				continue
 			}
-			if !attributeMatches(model.AttributeType(other.weapons[0].master.AttributeType), model.AttributeConditionType(setting.AttributeConditionType)) {
+			if !attributeMatches(other.attribute(), model.AttributeConditionType(setting.AttributeConditionType)) {
 				continue
 			}
 			reference += mulPermil(other.referencePower(model.StatusKindType(setting.ReferenceStatusType)), setting.CoefficientValuePermil)
@@ -161,6 +163,14 @@ func (a *actor) skillDetailPower(actors []*actor, cat *masterdata.DeckPowerCatal
 	}
 
 	return detail.SkillPowerBaseValue + reference
+}
+
+func (a *actor) attribute() model.AttributeType {
+	if len(a.weapons) == 0 {
+		return model.AttributeTypeUnknown
+	}
+
+	return model.AttributeType(a.weapons[0].master.AttributeType)
 }
 
 func (a *actor) referencePower(kind model.StatusKindType) int32 {

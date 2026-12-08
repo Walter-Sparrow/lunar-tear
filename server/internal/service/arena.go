@@ -1,7 +1,11 @@
 package service
 
 import (
+	"context"
 	"fmt"
+	"log"
+	"sync"
+	"time"
 
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
@@ -11,13 +15,14 @@ import (
 )
 
 type arenaClock struct {
-	users  store.UserRepository
-	holder *runtime.Holder
-	arena  store.PvpRepository
+	users    store.UserRepository
+	holder   *runtime.Holder
+	arena    store.PvpRepository
+	ladderMu *sync.Mutex
 }
 
 func newArenaClock(users store.UserRepository, holder *runtime.Holder, arena store.PvpRepository) arenaClock {
-	return arenaClock{users: users, holder: holder, arena: arena}
+	return arenaClock{users: users, holder: holder, arena: arena, ladderMu: &sync.Mutex{}}
 }
 
 type arenaState struct {
@@ -67,6 +72,87 @@ func (c arenaClock) openArena() (arenaState, error) {
 	return state, nil
 }
 
+const ladderCheckInterval = time.Minute
+
+func KeepArenaLadder(ctx context.Context, users store.UserRepository, holder *runtime.Holder, arena store.PvpRepository) {
+	clock := newArenaClock(users, holder, arena)
+
+	prepare := func() {
+		if err := clock.prepareBotLadder(); err != nil {
+			log.Printf("[Arena] prepare bot ladder: %v", err)
+		}
+	}
+
+	prepare()
+
+	go func() {
+		ticker := time.NewTicker(ladderCheckInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				prepare()
+			}
+		}
+	}()
+}
+
+func (c arenaClock) prepareBotLadder() error {
+	state, err := c.openArena()
+	if err != nil {
+		return err
+	}
+	if !state.active {
+		return nil
+	}
+
+	return c.ensureBotLadder(state)
+}
+
+func (c arenaClock) ensureBotLadder(state arenaState) error {
+	c.ladderMu.Lock()
+	defer c.ladderMu.Unlock()
+
+	seasonId := state.season.PvpSeasonId
+	created, err := c.arena.PvpBotLadderExists(seasonId)
+	if err != nil {
+		return fmt.Errorf("check pvp bot ladder: %w", err)
+	}
+	if created {
+		return nil
+	}
+
+	ladder := pvp.GenerateLadder(opponentCatalogs(state.cat), masterdata.CostumeWeaponPairings(), int(state.cat.GameConfig.UserNameMaxLength), newArenaRng())
+
+	bots := make([]store.PvpBot, len(ladder))
+	for i, bot := range ladder {
+		deck, err := pvp.EncodeDeck(bot.Deck)
+		if err != nil {
+			return fmt.Errorf("encode bot deck: %w", err)
+		}
+
+		bots[i] = store.PvpBot{
+			Name:                     bot.Name,
+			Level:                    bot.Level,
+			PvpPoint:                 bot.PvpPoint,
+			DeckPower:                bot.Card.DeckPower,
+			MostPowerfulCostumeId:    bot.Card.MostPowerfulCostumeId,
+			CostumeIds:               bot.Card.CostumeIds,
+			MainWeaponAttributeTypes: bot.Card.MainWeaponAttributeTypes,
+			Deck:                     deck,
+		}
+	}
+
+	if err := c.arena.CreatePvpBotLadder(seasonId, bots); err != nil {
+		return fmt.Errorf("create pvp bot ladder: %w", err)
+	}
+
+	return nil
+}
+
 func (c arenaClock) closeEndedSeasons(state arenaState) error {
 	openIds, err := c.arena.PvpOpenSeasonIds()
 	if err != nil {
@@ -106,23 +192,11 @@ func (c arenaClock) refreshWeeklyRows(userId int64) (arenaState, error) {
 }
 
 func (c arenaClock) copyWeeklyResults(userId int64, state arenaState) error {
-	standings, err := c.arena.PvpWeeklyStandings(userId)
+	standings, err := c.arena.PvpPendingWeeklyStandings(userId)
 	if err != nil {
 		return fmt.Errorf("load pvp weekly standings: %w", err)
 	}
-
-	user, err := c.users.LoadUser(userId)
-	if err != nil {
-		return fmt.Errorf("load user: %w", err)
-	}
-
-	missing := false
-	for _, standing := range standings {
-		if _, ok := user.PvpWeeklyResults[standing.WeeklyVersion]; !ok {
-			missing = true
-		}
-	}
-	if !missing {
+	if len(standings) == 0 {
 		return nil
 	}
 

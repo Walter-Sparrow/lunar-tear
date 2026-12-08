@@ -11,6 +11,7 @@ import (
 	"lunar-tear/server/internal/database"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/runtime"
+	"lunar-tear/server/internal/service"
 	"lunar-tear/server/internal/store/sqlite"
 )
 
@@ -46,6 +47,8 @@ func main() {
 	log.Printf("database opened: %s", *dbPath)
 
 	userStore := sqlite.New(db, gametime.Now)
+
+	service.KeepArenaLadder(ctx, userStore, holder, userStore)
 
 	grpcServer := startGRPC(*listen, *publicAddr, *octoURL, *authURL, userStore, holder, *noRegister)
 

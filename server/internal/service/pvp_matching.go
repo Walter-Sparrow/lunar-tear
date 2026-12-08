@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	pb "lunar-tear/server/gen/proto"
-	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/pvp"
 	"lunar-tear/server/internal/store"
@@ -84,7 +83,7 @@ func (s *PvpServiceServer) UpdateMatchingList(ctx context.Context, _ *emptypb.Em
 		return nil, notEnoughBattlePoint(ctx, model.ScreenTransitionTypeStay)
 	}
 
-	entries, err := s.fillMatching(userId, entry, state, nil, shownUserIds(shown))
+	entries, err := s.fillMatching(userId, entry, state, nil, shownIds(shown))
 	if err != nil {
 		return nil, err
 	}
@@ -113,32 +112,18 @@ func (s *PvpServiceServer) storedMatching(userId int64, state arenaState) ([]mat
 }
 
 func (s *PvpServiceServer) fillMatching(userId int64, own store.PvpSeasonEntry, state arenaState, kept []matchingEntry, shown []int64) ([]matchingEntry, error) {
-	user, err := s.users.LoadUser(userId)
-	if err != nil {
-		return nil, fmt.Errorf("load user: %w", err)
-	}
-
 	rng := newArenaRng()
 	empty := emptySlots(kept)
 
-	players, err := s.pickRealOpponents(userId, own, state, kept, shown, len(empty), rng)
+	picked, err := s.pickOpponents(userId, own, state, kept, shown, len(empty), rng)
 	if err != nil {
 		return nil, err
 	}
 
 	entries := slices.Clone(kept)
-	for _, opponent := range players {
+	for _, opponent := range picked {
 		opponent.slot.Slot, empty = empty[0], empty[1:]
 		entries = append(entries, opponent)
-	}
-
-	bots, err := s.createBots(userId, user, own, state, entries, len(empty), rng)
-	if err != nil {
-		return nil, err
-	}
-	for _, bot := range bots {
-		bot.slot.Slot, empty = empty[0], empty[1:]
-		entries = append(entries, bot)
 	}
 
 	slices.SortFunc(entries, func(a, b matchingEntry) int { return int(a.slot.Slot - b.slot.Slot) })
@@ -150,9 +135,6 @@ func (s *PvpServiceServer) fillMatching(userId int64, own store.PvpSeasonEntry, 
 
 	if err := s.arena.ReplacePvpMatching(userId, slots); err != nil {
 		return nil, fmt.Errorf("store pvp matching: %w", err)
-	}
-	if err := s.arena.DeletePvpBotsOf(userId); err != nil {
-		return nil, fmt.Errorf("prune pvp bots: %w", err)
 	}
 
 	return entries, nil
@@ -169,12 +151,12 @@ func emptySlots(kept []matchingEntry) []int32 {
 	return empty
 }
 
-func (s *PvpServiceServer) pickRealOpponents(userId int64, own store.PvpSeasonEntry, state arenaState, kept []matchingEntry, shown []int64, count int, rng *rand.Rand) ([]matchingEntry, error) {
+func (s *PvpServiceServer) pickOpponents(userId int64, own store.PvpSeasonEntry, state arenaState, kept []matchingEntry, shown []int64, count int, rng *rand.Rand) ([]matchingEntry, error) {
 	if count == 0 {
 		return nil, nil
 	}
 
-	pool, err := s.candidatePool(userId, state, kept)
+	pool, err := s.candidatePool(userId, state, own, kept, shown)
 	if err != nil {
 		return nil, err
 	}
@@ -188,16 +170,18 @@ func (s *PvpServiceServer) pickRealOpponents(userId int64, own store.PvpSeasonEn
 			break
 		}
 
-		pool = slices.DeleteFunc(pool, func(candidate pvp.Candidate) bool { return slices.Contains(chosen, candidate.UserId) })
+		pool = slices.DeleteFunc(pool, func(candidate pvp.Candidate) bool { return slices.Contains(chosen, candidate.Id) })
 
-		for _, chosenUserId := range chosen {
-			if _, err := s.ensureEntry(state, chosenUserId); err != nil {
-				return nil, err
+		for _, chosenId := range chosen {
+			if !store.IsPvpBotId(chosenId) {
+				if _, err := s.ensureEntry(state, chosenId); err != nil {
+					return nil, err
+				}
 			}
 		}
 
-		for _, chosenUserId := range chosen {
-			slot := store.PvpMatchingSlot{OpponentUserId: chosenUserId}
+		for _, chosenId := range chosen {
+			slot := slotOf(chosenId)
 			opponent, ok, err := s.describeSlot(slot, state)
 			if err != nil {
 				return nil, err
@@ -211,10 +195,29 @@ func (s *PvpServiceServer) pickRealOpponents(userId int64, own store.PvpSeasonEn
 	return picked, nil
 }
 
-func (s *PvpServiceServer) candidatePool(userId int64, state arenaState, kept []matchingEntry) ([]pvp.Candidate, error) {
+func slotOf(id int64) store.PvpMatchingSlot {
+	if store.IsPvpBotId(id) {
+		return store.PvpMatchingSlot{BotId: id}
+	}
+
+	return store.PvpMatchingSlot{OpponentUserId: id}
+}
+
+func (s *PvpServiceServer) candidatePool(userId int64, state arenaState, own store.PvpSeasonEntry, kept []matchingEntry, shown []int64) ([]pvp.Candidate, error) {
 	candidates, err := s.arena.PvpMatchCandidates(state.season.PvpSeasonId, userId)
 	if err != nil {
 		return nil, fmt.Errorf("load pvp match candidates: %w", err)
+	}
+
+	keptIds := make([]int64, len(kept))
+	for i, entry := range kept {
+		keptIds[i] = slotId(entry.slot)
+	}
+
+	sameGrade := pvp.GradePointRange(state.cat.Pvp, state.season.PvpGradeGroupId, own.PvpPoint)
+	bots, err := s.arena.PvpBotCandidates(state.season.PvpSeasonId, sameGrade, keptIds, pvp.MatchingSlots+len(shown)+len(keptIds))
+	if err != nil {
+		return nil, fmt.Errorf("load pvp bot candidates: %w", err)
 	}
 
 	initialRank, err := s.arena.PvpRankForPoint(state.season.PvpSeasonId, pvp.InitialPoints)
@@ -222,9 +225,9 @@ func (s *PvpServiceServer) candidatePool(userId int64, state arenaState, kept []
 		return nil, fmt.Errorf("load initial pvp rank: %w", err)
 	}
 
-	pool := make([]pvp.Candidate, 0, len(candidates))
+	pool := make([]pvp.Candidate, 0, len(candidates)+len(bots))
 	for _, candidate := range candidates {
-		if slices.ContainsFunc(kept, func(entry matchingEntry) bool { return entry.slot.OpponentUserId == candidate.UserId }) {
+		if slices.Contains(keptIds, candidate.UserId) {
 			continue
 		}
 
@@ -234,68 +237,27 @@ func (s *PvpServiceServer) candidatePool(userId int64, state arenaState, kept []
 		}
 
 		grade, _ := pvp.GradeFor(state.cat.Pvp, state.season.PvpGradeGroupId, points)
-		pool = append(pool, pvp.Candidate{UserId: candidate.UserId, Grade: grade.PvpGradeId, Rank: rank})
+		pool = append(pool, pvp.Candidate{Id: candidate.UserId, Grade: grade.PvpGradeId, Rank: rank})
+	}
+
+	for _, bot := range bots {
+		if slices.Contains(keptIds, bot.BotId) {
+			continue
+		}
+
+		grade, _ := pvp.GradeFor(state.cat.Pvp, state.season.PvpGradeGroupId, bot.PvpPoint)
+		pool = append(pool, pvp.Candidate{Id: bot.BotId, Grade: grade.PvpGradeId, Rank: bot.Rank})
 	}
 
 	return pool, nil
 }
 
-func (s *PvpServiceServer) createBots(userId int64, user store.UserState, own store.PvpSeasonEntry, state arenaState, present []matchingEntry, count int, rng *rand.Rand) ([]matchingEntry, error) {
-	if count == 0 {
-		return nil, nil
+func slotId(slot store.PvpMatchingSlot) int64 {
+	if slot.BotId != 0 {
+		return slot.BotId
 	}
 
-	key, ok := pvp.ReferenceDeck(user)
-	if !ok {
-		return nil, nil
-	}
-
-	catalogs := opponentCatalogs(state.cat)
-	takenNames := make([]string, len(present))
-	for i, entry := range present {
-		takenNames[i] = entry.opponent.Name
-	}
-
-	bots := pvp.GenerateBots(pvp.BotRequest{
-		Reference:  pvp.OpponentDeck(user, key, catalogs),
-		Level:      user.Status.Level,
-		Points:     own.PvpPoint,
-		Count:      count,
-		TakenNames: takenNames,
-	}, catalogs, masterdata.CostumeWeaponPairings(), rng)
-
-	entries := make([]matchingEntry, 0, len(bots))
-	for _, bot := range bots {
-		deck, err := pvp.EncodeDeck(bot.Deck)
-		if err != nil {
-			return nil, fmt.Errorf("encode bot deck: %w", err)
-		}
-
-		botId, err := s.arena.CreatePvpBot(store.PvpBot{
-			OwnerUserId:              userId,
-			Name:                     bot.Name,
-			Level:                    bot.Level,
-			PvpPoint:                 bot.Points,
-			DeckPower:                bot.Card.DeckPower,
-			MostPowerfulCostumeId:    bot.Card.MostPowerfulCostumeId,
-			CostumeIds:               bot.Card.CostumeIds,
-			MainWeaponAttributeTypes: bot.Card.MainWeaponAttributeTypes,
-			Deck:                     deck,
-			CreatedAt:                state.nowMillis,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("create pvp bot: %w", err)
-		}
-
-		slot := store.PvpMatchingSlot{BotId: botId}
-		opponent, _, err := s.describeSlot(slot, state)
-		if err != nil {
-			return nil, err
-		}
-		entries = append(entries, matchingEntry{slot, opponent})
-	}
-
-	return entries, nil
+	return slot.OpponentUserId
 }
 
 func (s *PvpServiceServer) describeSlot(slot store.PvpMatchingSlot, state arenaState) (*pb.MatchingOpponent, bool, error) {
@@ -346,7 +308,7 @@ func (s *PvpServiceServer) describeBot(botId int64, state arenaState) (*pb.Match
 	if err != nil {
 		return nil, false, fmt.Errorf("load pvp bot: %w", err)
 	}
-	if !ok {
+	if !ok || bot.SeasonId != state.season.PvpSeasonId {
 		return nil, false, nil
 	}
 
@@ -375,13 +337,11 @@ func opponentsOf(entries []matchingEntry) []*pb.MatchingOpponent {
 	return opponents
 }
 
-func shownUserIds(entries []matchingEntry) []int64 {
-	var userIds []int64
-	for _, entry := range entries {
-		if entry.slot.OpponentUserId != 0 {
-			userIds = append(userIds, entry.slot.OpponentUserId)
-		}
+func shownIds(entries []matchingEntry) []int64 {
+	ids := make([]int64, len(entries))
+	for i, entry := range entries {
+		ids[i] = slotId(entry.slot)
 	}
 
-	return userIds
+	return ids
 }

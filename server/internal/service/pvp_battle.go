@@ -315,7 +315,12 @@ func (s *PvpServiceServer) buildBotOpponent(botId int64) (battleOpponent, bool, 
 		return battleOpponent{}, false, nil
 	}
 
-	deck, err := pvp.DecodeDeck(bot.Deck)
+	encodedDeck, _, err := s.arena.PvpBotDeck(botId)
+	if err != nil {
+		return battleOpponent{}, false, fmt.Errorf("load pvp bot deck: %w", err)
+	}
+
+	deck, err := pvp.DecodeDeck(encodedDeck)
 	if err != nil {
 		return battleOpponent{}, false, err
 	}

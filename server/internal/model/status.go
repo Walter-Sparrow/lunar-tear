@@ -38,6 +38,18 @@ const (
 	CostumeAwakenEffectTypeItemAcquire CostumeAwakenEffectType = 3
 )
 
+type CostumeAutoOrganizationConditionType int32
+
+const (
+	CostumeAutoOrganizationConditionTypeUnknown                  CostumeAutoOrganizationConditionType = 0
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientFire  CostumeAutoOrganizationConditionType = 1
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientWater CostumeAutoOrganizationConditionType = 2
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientWind  CostumeAutoOrganizationConditionType = 3
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientLight CostumeAutoOrganizationConditionType = 4
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientDark  CostumeAutoOrganizationConditionType = 5
+	CostumeAutoOrganizationConditionTypeAttackerIgnoreTarget     CostumeAutoOrganizationConditionType = 6
+)
+
 type CostumeLotteryEffectType int32
 
 const (

@@ -30,16 +30,6 @@ func DefenseDeck(user store.UserState) (store.DeckKey, bool) {
 	return lowest, found
 }
 
-func ReferenceDeck(user store.UserState) (store.DeckKey, bool) {
-	if key, ok := DefenseDeck(user); ok {
-		return key, true
-	}
-
-	first := store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: 1}
-
-	return first, deckUsable(user, first)
-}
-
 func deckUsable(user store.UserState, key store.DeckKey) bool {
 	deck, ok := user.Decks[key]
 	if !ok {

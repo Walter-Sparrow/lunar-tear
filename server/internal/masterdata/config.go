@@ -18,6 +18,8 @@ type GameConfig struct {
 	ConsumableItemIdForPremiumGachaTicket int32
 	ConsumableItemIdForQuestSkipTicket    int32
 
+	UserNameMaxLength int32
+
 	CharacterRebirthAvailableCount int32
 	CharacterRebirthConsumeGold    int32
 
@@ -68,6 +70,8 @@ func LoadGameConfig() (*GameConfig, error) {
 	cfg.ConsumableItemIdForMomPoint = parseInt32(kv, "CONSUMABLE_ITEM_ID_FOR_MOM_POINT")
 	cfg.ConsumableItemIdForPremiumGachaTicket = parseInt32(kv, "CONSUMABLE_ITEM_ID_FOR_PREMIUM_GACHA_TICKET")
 	cfg.ConsumableItemIdForQuestSkipTicket = parseInt32(kv, "CONSUMABLE_ITEM_ID_FOR_QUEST_SKIP_TICKET")
+
+	cfg.UserNameMaxLength = parseInt32(kv, "USER_NAME_MAX_LENGTH")
 
 	cfg.CharacterRebirthAvailableCount = parseInt32(kv, "CHARACTER_REBIRTH_AVAILABLE_COUNT")
 	cfg.CharacterRebirthConsumeGold = parseInt32(kv, "CHARACTER_REBIRTH_CONSUME_GOLD")

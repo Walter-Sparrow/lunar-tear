@@ -27,6 +27,8 @@ type CostumeCatalog struct {
 	ActiveSkillMaxLevelByRarity map[int32]NumericalFunc
 	ActiveSkillCostByRarity     map[int32]NumericalFunc
 
+	AutoOrganizationByCostumeId map[int32][]EntityMCostumeAutoOrganizationCondition
+
 	LotteryEffects    map[[2]int32]EntityMCostumeLotteryEffect             // key: [costumeId, slotNumber]
 	LotteryEffectMats map[int32][]EntityMCostumeLotteryEffectMaterialGroup // key: materialGroupId (both unlock and draw)
 	LotteryEffectOdds map[int32][]EntityMCostumeLotteryEffectOddsGroup     // key: oddsGroupId
@@ -91,6 +93,10 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load costume lottery effect material group table: %w", err)
 	}
+	autoOrganizationRows, err := utils.ReadTable[EntityMCostumeAutoOrganizationCondition]("m_costume_auto_organization_condition")
+	if err != nil {
+		return nil, fmt.Errorf("load costume auto organization condition table: %w", err)
+	}
 	lotteryEffectOddsRows, err := utils.ReadTable[EntityMCostumeLotteryEffectOddsGroup]("m_costume_lottery_effect_odds_group")
 	if err != nil {
 		return nil, fmt.Errorf("load costume lottery effect odds group table: %w", err)
@@ -115,6 +121,8 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 		ActiveSkillMaxLevelByRarity: make(map[int32]NumericalFunc, len(rarities)),
 		ActiveSkillCostByRarity:     make(map[int32]NumericalFunc, len(rarities)),
 
+		AutoOrganizationByCostumeId: make(map[int32][]EntityMCostumeAutoOrganizationCondition),
+
 		LotteryEffects:    make(map[[2]int32]EntityMCostumeLotteryEffect, len(lotteryEffectRows)),
 		LotteryEffectMats: make(map[int32][]EntityMCostumeLotteryEffectMaterialGroup),
 		LotteryEffectOdds: make(map[int32][]EntityMCostumeLotteryEffectOddsGroup),
@@ -122,6 +130,9 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 
 	for _, row := range costumes {
 		catalog.Costumes[row.CostumeId] = row
+	}
+	for _, row := range autoOrganizationRows {
+		catalog.AutoOrganizationByCostumeId[row.CostumeId] = append(catalog.AutoOrganizationByCostumeId[row.CostumeId], row)
 	}
 
 	for _, r := range rarities {
