@@ -19,7 +19,6 @@ type UserRepository interface {
 	LoadUser(userId int64) (UserState, error)
 	LoadUserCards(userIds []int64) (map[int64]UserCard, error)
 	UpdateUser(userId int64, mutate func(*UserState)) (UserState, error)
-	DefaultUserId() (int64, error)
 	SetFacebookId(userId int64, facebookId int64) error
 	GetUserByFacebookId(facebookId int64) (int64, error)
 	GetFacebookId(userId int64) (int64, error)

@@ -60,15 +60,6 @@ func (s *SQLiteStore) GetPlayerIds(userIds []int64) (map[int64]int64, error) {
 	return playerIds, nil
 }
 
-func (s *SQLiteStore) DefaultUserId() (int64, error) {
-	var userId int64
-	err := s.db.QueryRow(`SELECT min(user_id) FROM users`).Scan(&userId)
-	if err != nil || userId == 0 {
-		return 0, store.ErrNotFound
-	}
-	return userId, nil
-}
-
 // ImportUser replaces all data for u.UserId in the database with the
 // contents of u.  Any pre-existing rows for that user are deleted first.
 func (s *SQLiteStore) ImportUser(u *store.UserState) error {

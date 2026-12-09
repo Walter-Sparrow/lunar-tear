@@ -36,7 +36,7 @@ func NewPvpServiceServer(users store.UserRepository, sessions store.SessionRepos
 }
 
 func arenaClosed(ctx context.Context) error {
-	return apbError(ctx, model.ScreenTransitionTypeFunctionTop, model.NetworkMessageCodeTimeLimitExceeded)
+	return APBError(ctx, model.ScreenTransitionTypeFunctionTop, model.NetworkMessageCodeTimeLimitExceeded)
 }
 
 func (s *PvpServiceServer) initialPoints(state arenaState, userId int64) (int32, error) {

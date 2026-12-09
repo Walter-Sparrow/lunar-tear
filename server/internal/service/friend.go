@@ -60,7 +60,7 @@ func (s *FriendServiceServer) limits() friend.Limits {
 }
 
 func (s *FriendServiceServer) rejection(ctx context.Context, reason friend.Reason) error {
-	return apbError(ctx, model.ScreenTransitionTypeStay, friendRejectionCodes[reason])
+	return APBError(ctx, model.ScreenTransitionTypeStay, friendRejectionCodes[reason])
 }
 
 func (s *FriendServiceServer) userIdByPlayerId(playerId int64) (int64, error) {

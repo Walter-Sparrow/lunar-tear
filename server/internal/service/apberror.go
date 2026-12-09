@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func apbError(ctx context.Context, transition model.ScreenTransitionType, code model.NetworkMessageCode) error {
+func APBError(ctx context.Context, transition model.ScreenTransitionType, code model.NetworkMessageCode) error {
 	messageCode := strconv.Itoa(int(code))
 	grpc.SetTrailer(ctx, metadata.Pairs(
 		"x-apb-screen-transition-type", strconv.Itoa(int(transition)),

@@ -22,7 +22,7 @@ type battleOpponent struct {
 }
 
 func notEnoughBattlePoint(ctx context.Context, transition model.ScreenTransitionType) error {
-	return apbError(ctx, transition, model.NetworkMessageCodeNotEnoughBattlePoint)
+	return APBError(ctx, transition, model.NetworkMessageCodeNotEnoughBattlePoint)
 }
 
 func settleAttack(attackerPoint, opponentPoint int32, attackerWon bool) (int32, int32) {
@@ -71,7 +71,7 @@ func (s *PvpServiceServer) StartBattle(ctx context.Context, req *pb.StartBattleR
 	ownDeck := store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: req.UseDeckNumber}
 	ownCard, usable := pvp.OpponentCardOf(user, ownDeck, opponentCatalogs(state.cat))
 	if !usable {
-		return nil, apbError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeCharacterNotInLoadout)
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeCharacterNotInLoadout)
 	}
 
 	paid, err := s.spendBattlePoint(userId, state.cat.GameConfig.PvpBattleConsumeBattlePoint, state)

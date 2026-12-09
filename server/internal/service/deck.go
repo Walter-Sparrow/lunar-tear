@@ -52,7 +52,7 @@ func (s *DeckServiceServer) SetPvpDefenseDeck(ctx context.Context, req *pb.SetPv
 		return nil, fmt.Errorf("set pvp defense deck: %w", err)
 	}
 	if !deckFound {
-		return nil, apbError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeCharacterNotInLoadout)
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeCharacterNotInLoadout)
 	}
 
 	return &pb.SetPvpDefenseDeckResponse{}, nil
