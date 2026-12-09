@@ -126,7 +126,7 @@ func (h *QuestHandler) evaluateFinishOutcome(user *store.UserState, questId int3
 		}
 	}
 
-	outcome.DropRewards = h.computeDropRewards(questDef, target, nowMillis)
+	outcome.DropRewards = h.computeDropRewards(user, questDef, target, questState.UserDeckNumber, nowMillis)
 	return outcome
 }
 
@@ -172,7 +172,7 @@ func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGra
 	}
 }
 
-func (h *QuestHandler) computeDropRewards(questDef masterdata.EntityMQuest, target campaign.QuestTarget, nowMillis int64) []RewardGrant {
+func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef masterdata.EntityMQuest, target campaign.QuestTarget, userDeckNumber int32, nowMillis int64) []RewardGrant {
 	var drops []RewardGrant
 	var dropRate campaign.DropRateMul
 	if h.Campaigns != nil {
@@ -202,10 +202,12 @@ func (h *QuestHandler) computeDropRewards(questDef masterdata.EntityMQuest, targ
 			}
 		}
 	}
-	return h.appendBonusDrops(drops, target, nowMillis)
+	drops = h.appendBonusDrops(drops, target, nowMillis)
+
+	return h.appendDeckBonusDrops(drops, user, questDef, userDeckNumber, nowMillis)
 }
 
-func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, nowMillis int64) {
+func (h *QuestHandler) applyExpRewards(user *store.UserState, questId, userDeckNumber int32, nowMillis int64) {
 	questDef, ok := h.QuestById[questId]
 	if !ok {
 		return
@@ -231,7 +233,7 @@ func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, now
 		return
 	}
 
-	deckCostumeUuids, deckCharacterIds := h.resolveDeckUnits(user, questId)
+	deckCostumeUuids, deckCharacterIds := h.resolveDeckUnits(user, userDeckNumber)
 	if deckCostumeUuids == nil {
 		log.Printf("[applyExpRewards] questId=%d skipping character/costume exp (deck not resolved)", questId)
 		return
@@ -239,11 +241,13 @@ func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, now
 
 	if questDef.CharacterExp != 0 {
 		for id := range deckCharacterIds {
+			exp := questDef.CharacterExp * (1000 + h.QuestBonus.CharacterExpPermil(questDef.QuestBonusId, id, nowMillis)) / 1000
+
 			row := user.Characters[id]
-			row.Exp += questDef.CharacterExp
+			row.Exp += exp
 			row.Level, row.Exp = gameutil.LevelAndCap(row.Exp, h.CharacterExpThresholds)
 			user.Characters[id] = row
-			log.Printf("[applyExpRewards] questId=%d character=%d: +%d exp -> total=%d level=%d", questId, id, questDef.CharacterExp, row.Exp, row.Level)
+			log.Printf("[applyExpRewards] questId=%d character=%d: +%d exp -> total=%d level=%d", questId, id, exp, row.Exp, row.Level)
 		}
 	}
 
@@ -273,12 +277,11 @@ func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, now
 	}
 }
 
-func (h *QuestHandler) resolveDeckUnits(user *store.UserState, questId int32) (costumeUuids map[string]bool, characterIds map[int32]bool) {
-	dn := user.Quests[questId].UserDeckNumber
-	if dn == 0 {
+func (h *QuestHandler) resolveDeckUnits(user *store.UserState, userDeckNumber int32) (costumeUuids map[string]bool, characterIds map[int32]bool) {
+	if userDeckNumber == 0 {
 		return nil, nil
 	}
-	deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: dn}]
+	deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: userDeckNumber}]
 	if !ok {
 		return nil, nil
 	}
@@ -313,7 +316,7 @@ func (h *QuestHandler) applyExpAndGoldRewards(user *store.UserState, questId int
 		return
 	}
 
-	h.applyExpRewards(user, questId, nowMillis)
+	h.applyExpRewards(user, questId, user.Quests[questId].UserDeckNumber, nowMillis)
 
 	if gold := h.clearGoldWithCampaign(questDef.Gold, target, nowMillis); gold != 0 {
 		user.ConsumableItems[h.Config.ConsumableItemIdForGold] += gold

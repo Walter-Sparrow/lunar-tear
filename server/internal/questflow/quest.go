@@ -327,13 +327,13 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 	return outcome
 }
 
-func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, skipCount int32, nowMillis int64) FinishOutcome {
+func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId int32, questType model.QuestType, chapterId, userDeckNumber, skipCount int32, nowMillis int64) FinishOutcome {
 	questDef, ok := h.QuestById[questId]
 	if !ok {
 		panic(fmt.Sprintf("unknown questId=%d for HandleQuestSkip", questId))
 	}
 
-	target := h.targetForMain(questId)
+	target := h.targetForQuestType(questType, chapterId, questId)
 	maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
 	perSkipStamina := h.staminaWithCampaign(questDef.Stamina, target, nowMillis)
 	store.ConsumeStamina(user, perSkipStamina*skipCount, maxMillis, nowMillis)
@@ -347,14 +347,14 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, skipCount
 	gold := h.clearGoldWithCampaign(questDef.Gold, target, nowMillis)
 	var allDrops []RewardGrant
 	for range skipCount {
-		drops := h.computeDropRewards(questDef, target, nowMillis)
+		drops := h.computeDropRewards(user, questDef, target, userDeckNumber, nowMillis)
 		h.grantDropRewards(user, drops, raritySet, subCountSet, nowMillis)
 		allDrops = append(allDrops, drops...)
 
 		if gold != 0 {
 			user.ConsumableItems[h.Config.ConsumableItemIdForGold] += gold
 		}
-		h.applyExpRewards(user, questId, nowMillis)
+		h.applyExpRewards(user, questId, userDeckNumber, nowMillis)
 	}
 
 	questState := user.Quests[questId]

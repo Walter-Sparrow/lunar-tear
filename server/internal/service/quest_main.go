@@ -235,7 +235,7 @@ func (s *QuestServiceServer) SkipQuest(ctx context.Context, req *pb.SkipQuestReq
 				user.ConsumableItems[item.ConsumableItemId] = 0
 			}
 		}
-		outcome = engine.HandleQuestSkip(user, req.QuestId, req.SkipCount, nowMillis)
+		outcome = engine.HandleQuestSkip(user, req.QuestId, model.QuestType(req.QuestType), req.QuestChapterId, req.UserDeckNumber, req.SkipCount, nowMillis)
 	})
 
 	return &pb.SkipQuestResponse{

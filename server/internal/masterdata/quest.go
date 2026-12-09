@@ -42,6 +42,7 @@ type QuestCatalog struct {
 	EventQuestTypeByChapterId          map[int32]int32
 	PartsRunByDropRewardId             map[int32][]int32
 	DungeonFloorByQuestId              map[int32]int32
+	QuestBonus                         *QuestBonusCatalog
 
 	UserExpThresholds       []int32
 	CharacterExpThresholds  []int32
@@ -610,6 +611,11 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		}
 	}
 
+	questBonus, err := loadQuestBonusCatalog()
+	if err != nil {
+		return nil, err
+	}
+
 	return &QuestCatalog{
 		SceneById:                          sceneById,
 		MissionById:                        missionById,
@@ -639,6 +645,7 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		EventQuestTypeByChapterId:          eventQuestTypeByChapterId,
 		PartsRunByDropRewardId:             partsRunByDropRewardId,
 		DungeonFloorByQuestId:              dungeonFloorByQuestId,
+		QuestBonus:                         questBonus,
 
 		UserExpThresholds:       BuildExpThresholds(paramMapRows, 1),
 		CharacterExpThresholds:  BuildExpThresholds(paramMapRows, 31),

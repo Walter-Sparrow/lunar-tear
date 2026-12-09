@@ -12,6 +12,15 @@ const (
 	QuestTypeBigHunt QuestType = 4
 )
 
+type QuestBonusType int32
+
+const (
+	QuestBonusTypeUnknown    QuestBonusType = 0
+	QuestBonusTypeAbility    QuestBonusType = 1
+	QuestBonusTypeExp        QuestBonusType = 2
+	QuestBonusTypeDropReward QuestBonusType = 3
+)
+
 type EventQuestType int32
 
 const (
