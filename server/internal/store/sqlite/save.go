@@ -128,10 +128,10 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		marshalAutoOrbitDrops(u.QuestAutoOrbit.AccumulatedDrops)); err != nil {
 		return err
 	}
-	if err := exec(`INSERT INTO user_pvp_status (user_id, stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, win_streak_count_update_datetime, latest_version) VALUES (?,?,?,?,?,?,?,?)`,
+	if err := exec(`INSERT INTO user_pvp_status (user_id, stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, best_win_streak_count, win_streak_count_update_datetime, latest_version) VALUES (?,?,?,?,?,?,?,?,?)`,
 		uid, u.PvpStatus.StaminaMilliValue, u.PvpStatus.StaminaUpdateDatetime,
 		u.PvpStatus.LatestRewardReceivePvpSeasonId, u.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
-		u.PvpStatus.WinStreakCount, u.PvpStatus.WinStreakCountUpdateDatetime, u.PvpStatus.LatestVersion); err != nil {
+		u.PvpStatus.WinStreakCount, u.PvpStatus.BestWinStreakCount, u.PvpStatus.WinStreakCountUpdateDatetime, u.PvpStatus.LatestVersion); err != nil {
 		return err
 	}
 	if err := exec(`INSERT INTO user_pvp_defense_deck (user_id, user_deck_number, latest_version) VALUES (?,?,?)`,
@@ -370,6 +370,16 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 	}
 	for k, v := range u.PremiumItems {
 		if err := exec(`INSERT INTO user_premium_items (user_id, premium_item_id, count) VALUES (?,?,?)`, uid, k, v); err != nil {
+			return err
+		}
+	}
+	for k, v := range u.PlayHistory {
+		if err := exec(`INSERT INTO user_play_history (user_id, history_type, count) VALUES (?,?,?)`, uid, int32(k), v); err != nil {
+			return err
+		}
+	}
+	for k, v := range u.PlayActivity {
+		if err := exec(`INSERT INTO user_play_history_activity (user_id, category, day, events) VALUES (?,?,?,?)`, uid, int32(k.Category), k.Day, v); err != nil {
 			return err
 		}
 	}
@@ -719,10 +729,10 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 		}
 	}
 	if before.PvpStatus != after.PvpStatus {
-		if err := exec(`UPDATE user_pvp_status SET stamina_milli_value=?, stamina_update_datetime=?, latest_reward_receive_pvp_season_id=?, latest_reward_receive_pvp_weekly_version=?, win_streak_count=?, win_streak_count_update_datetime=?, latest_version=? WHERE user_id=?`,
+		if err := exec(`UPDATE user_pvp_status SET stamina_milli_value=?, stamina_update_datetime=?, latest_reward_receive_pvp_season_id=?, latest_reward_receive_pvp_weekly_version=?, win_streak_count=?, best_win_streak_count=?, win_streak_count_update_datetime=?, latest_version=? WHERE user_id=?`,
 			after.PvpStatus.StaminaMilliValue, after.PvpStatus.StaminaUpdateDatetime,
 			after.PvpStatus.LatestRewardReceivePvpSeasonId, after.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
-			after.PvpStatus.WinStreakCount, after.PvpStatus.WinStreakCountUpdateDatetime, after.PvpStatus.LatestVersion, uid); err != nil {
+			after.PvpStatus.WinStreakCount, after.PvpStatus.BestWinStreakCount, after.PvpStatus.WinStreakCountUpdateDatetime, after.PvpStatus.LatestVersion, uid); err != nil {
 			return err
 		}
 	}
@@ -960,6 +970,28 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 	diffSimpleMap(tx, uid, before.Materials, after.Materials, "user_materials", "material_id", "count")
 	diffSimpleMap(tx, uid, before.ImportantItems, after.ImportantItems, "user_important_items", "important_item_id", "count")
 	diffInt64Map(tx, uid, before.PremiumItems, after.PremiumItems, "user_premium_items", "premium_item_id", "count")
+
+	for k, v := range after.PlayHistory {
+		if old, ok := before.PlayHistory[k]; !ok || old != v {
+			exec(`INSERT OR REPLACE INTO user_play_history (user_id, history_type, count) VALUES (?,?,?)`, uid, int32(k), v)
+		}
+	}
+	for k := range before.PlayHistory {
+		if _, ok := after.PlayHistory[k]; !ok {
+			exec(`DELETE FROM user_play_history WHERE user_id=? AND history_type=?`, uid, int32(k))
+		}
+	}
+
+	for k, v := range after.PlayActivity {
+		if old, ok := before.PlayActivity[k]; !ok || old != v {
+			exec(`INSERT OR REPLACE INTO user_play_history_activity (user_id, category, day, events) VALUES (?,?,?,?)`, uid, int32(k.Category), k.Day, v)
+		}
+	}
+	for k := range before.PlayActivity {
+		if _, ok := after.PlayActivity[k]; !ok {
+			exec(`DELETE FROM user_play_history_activity WHERE user_id=? AND category=? AND day=?`, uid, int32(k.Category), k.Day)
+		}
+	}
 
 	diffMapInt32(tx, uid, before.ExploreScores, after.ExploreScores, "user_explore_scores", "explore_id",
 		func(v store.ExploreScoreState) []any {

@@ -78,6 +78,7 @@ func (s *QuestServiceServer) StartMainQuest(ctx context.Context, req *pb.StartMa
 			engine.HandleQuestStart(user, req.QuestId, req.IsBattleOnly, req.IsMainFlow, req.UserDeckNumber, nowMillis)
 		}
 		startAutoOrbit(user, model.QuestTypeMain, 0, req.QuestId, req.MaxAutoOrbitCount, nowMillis)
+		addWalkedDistance(user, req.CageMeasurableValues, nowMillis)
 	})
 
 	drops := engine.BattleDropRewards(req.QuestId)
@@ -144,6 +145,9 @@ func (s *QuestServiceServer) FinishMainQuest(ctx context.Context, req *pb.Finish
 	s.users.UpdateUser(userId, func(user *store.UserState) {
 		outcome = engine.HandleQuestFinish(user, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeMain, 0, req.QuestId, nowMillis, outcome.DropRewards)
+		if req.IsAnnihilated {
+			store.AddPlayHistory(user, model.PlayHistoryTypePartyEliminated, 1, nowMillis)
+		}
 	})
 
 	autoOrbitReward := emptyAutoOrbitReward()

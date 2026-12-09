@@ -2,6 +2,7 @@ package store
 
 import (
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/playhistory"
 )
 
 const (
@@ -109,6 +110,8 @@ func SeedUserState(userId int64, uuid string, nowMillis int64, platform model.Cl
 		BigHuntWeeklyMaxScores:   make(map[BigHuntWeeklyScoreKey]BigHuntWeeklyMaxScore),
 		BigHuntWeeklyStatuses:    make(map[int64]BigHuntWeeklyStatus),
 		PvpWeeklyResults:         make(map[int64]PvpWeeklyResultState),
+		PlayHistory:              make(map[model.PlayHistoryType]int64),
+		PlayActivity:             make(map[playhistory.ActivityKey]int64),
 		WeaponStories:            make(map[int32]WeaponStoryState),
 		Missions: map[int32]UserMissionState{
 			starterMissionId: {

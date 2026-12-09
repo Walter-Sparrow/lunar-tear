@@ -96,6 +96,13 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
 			LatestVersion:      nowMillis,
 		}
 
+		switch catalog.GroupByExplore[req.ExploreId] {
+		case model.ExploreGroupShooting:
+			store.AddPlayHistory(user, model.PlayHistoryTypeShootingGames, 1, nowMillis)
+		case model.ExploreGroupExplorationTwo:
+			store.AddPlayHistory(user, model.PlayHistoryTypeExplorationTwoGames, 1, nowMillis)
+		}
+
 		user.Status.StaminaMilliValue += exploreStaminaRecovery
 		user.Status.StaminaUpdateDatetime = nowMillis
 		user.Status.LatestVersion = nowMillis

@@ -7,18 +7,26 @@ import (
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
+	"lunar-tear/server/internal/store"
 )
 
 type BannerServiceServer struct {
 	pb.UnimplementedBannerServiceServer
-	holder *runtime.Holder
+	users    store.UserRepository
+	sessions store.SessionRepository
+	holder   *runtime.Holder
 }
 
-func NewBannerServiceServer(holder *runtime.Holder) *BannerServiceServer {
-	return &BannerServiceServer{holder: holder}
+func NewBannerServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder) *BannerServiceServer {
+	return &BannerServiceServer{users: users, sessions: sessions, holder: holder}
 }
 
 func (s *BannerServiceServer) GetMamaBanner(ctx context.Context, req *pb.GetMamaBannerRequest) (*pb.GetMamaBannerResponse, error) {
+	userId := CurrentUserId(ctx, s.users, s.sessions)
+	if err := recordWalkedDistance(s.users, userId, req.CageMeasurableValues); err != nil {
+		return nil, err
+	}
+
 	catalog := s.holder.Get().GachaEntries
 	nowMillis := gametime.NowMillis()
 	var termLimited []*pb.GachaBanner

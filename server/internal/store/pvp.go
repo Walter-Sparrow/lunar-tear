@@ -159,6 +159,7 @@ type PvpRepository interface {
 	StartPvpBattle(start PvpBattleStart) (int64, error)
 	PvpInProgressBattle(attackerUserId int64) (PvpBattle, bool, error)
 	FinishPvpBattle(battleId int64, attackerWon bool, currentSeasonId int32, weeklyVersion, nowMillis int64, settle PvpSettleFunc) (PvpBattleResult, error)
+	PvpMatchesPlayed(userId int64) (int64, error)
 	PvpAttackLog(userId int64, seasonId int32, limit int) ([]PvpBattle, error)
 	PvpDefenseLog(userId int64, seasonId int32, limit int) ([]PvpBattle, error)
 

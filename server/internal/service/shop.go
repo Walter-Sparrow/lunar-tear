@@ -7,6 +7,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
@@ -65,6 +66,8 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
 			si.LatestBoughtCountChangedDatetime = nowMillis
 			si.LatestVersion = nowMillis
 			user.ShopItems[shopItemId] = si
+
+			countShopPurchase(catalog, user, shopItemId, nowMillis)
 		}
 	})
 	if err != nil {
@@ -162,6 +165,8 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 		si.LatestBoughtCountChangedDatetime = nowMillis
 		si.LatestVersion = nowMillis
 		user.ShopItems[req.ShopItemId] = si
+
+		countShopPurchase(catalog, user, req.ShopItemId, nowMillis)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create purchase transaction: %w", err)
@@ -186,6 +191,15 @@ func (s *ShopServiceServer) PurchaseGooglePlayStoreProduct(ctx context.Context, 
 	return &pb.PurchaseGooglePlayStoreProductResponse{
 		OverflowPossession: []*pb.Possession{},
 	}, nil
+}
+
+func countShopPurchase(catalog *masterdata.ShopCatalog, user *store.UserState, shopItemId int32, nowMillis int64) {
+	switch catalog.GroupTypeByItem[shopItemId] {
+	case model.ShopGroupTypeItemShop:
+		store.AddPlayHistory(user, model.PlayHistoryTypeItemShopPurchases, 1, nowMillis)
+	case model.ShopGroupTypeExchangeShop:
+		store.AddPlayHistory(user, model.PlayHistoryTypeExchangeTrades, 1, nowMillis)
+	}
 }
 
 func applyShopContentEffects(cat *runtime.Catalogs, user *store.UserState, shopItemId, qty int32, nowMillis int64) {

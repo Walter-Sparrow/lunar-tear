@@ -21,6 +21,7 @@ type ShopCatalog struct {
 	LimitedStock      map[int32]int32              // stock id -> max count
 	ItemShopPool      []int32                      // shop item IDs for the replaceable item shop, sorted by cell sort order
 	ExchangeShopCells map[int32][]ExchangeShopCell // shopId -> sorted cells for exchange shops
+	GroupTypeByItem   map[int32]int32              // shop item id -> ShopGroupType, item shop and exchange shop items only
 }
 
 func LoadShopCatalog() (*ShopCatalog, error) {
@@ -92,6 +93,7 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 	}
 
 	catalog.ExchangeShopCells = make(map[int32][]ExchangeShopCell)
+	catalog.GroupTypeByItem = make(map[int32]int32)
 	for _, s := range shops {
 		entries := cellGroupByCGId[s.ShopItemCellGroupId]
 		if len(entries) == 0 {
@@ -110,6 +112,7 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 			catalog.ItemShopPool = make([]int32, len(poolCells))
 			for i, pc := range poolCells {
 				catalog.ItemShopPool[i] = pc.ShopItemId
+				catalog.GroupTypeByItem[pc.ShopItemId] = model.ShopGroupTypeItemShop
 			}
 
 		case model.ShopGroupTypeExchangeShop:
@@ -121,6 +124,9 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 			}
 			sort.Slice(sc, func(i, j int) bool { return sc[i].SortOrder < sc[j].SortOrder })
 			catalog.ExchangeShopCells[s.ShopId] = sc
+			for _, c := range sc {
+				catalog.GroupTypeByItem[c.ShopItemId] = model.ShopGroupTypeExchangeShop
+			}
 		}
 	}
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/playhistory"
 	"lunar-tear/server/internal/store"
 )
 
@@ -69,6 +70,8 @@ func initMaps(u *store.UserState) {
 	u.Materials = make(map[int32]int32)
 	u.ImportantItems = make(map[int32]int32)
 	u.PremiumItems = make(map[int32]int64)
+	u.PlayHistory = make(map[model.PlayHistoryType]int64)
+	u.PlayActivity = make(map[playhistory.ActivityKey]int64)
 	u.NaviCutInPlayed = make(map[int32]bool)
 	u.ViewedMovies = make(map[int32]int64)
 	u.ContentsStories = make(map[int32]int64)
@@ -225,11 +228,11 @@ func load1to1(db *sql.DB, uid int64, u *store.UserState) {
 		_ = json.Unmarshal([]byte(accumulatedDropsJSON), &u.QuestAutoOrbit.AccumulatedDrops)
 	}
 
-	_ = db.QueryRow(`SELECT stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, win_streak_count_update_datetime, latest_version
+	_ = db.QueryRow(`SELECT stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, best_win_streak_count, win_streak_count_update_datetime, latest_version
 		FROM user_pvp_status WHERE user_id=?`, uid).
 		Scan(&u.PvpStatus.StaminaMilliValue, &u.PvpStatus.StaminaUpdateDatetime,
 			&u.PvpStatus.LatestRewardReceivePvpSeasonId, &u.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
-			&u.PvpStatus.WinStreakCount, &u.PvpStatus.WinStreakCountUpdateDatetime, &u.PvpStatus.LatestVersion)
+			&u.PvpStatus.WinStreakCount, &u.PvpStatus.BestWinStreakCount, &u.PvpStatus.WinStreakCountUpdateDatetime, &u.PvpStatus.LatestVersion)
 
 	_ = db.QueryRow(`SELECT user_deck_number, latest_version FROM user_pvp_defense_deck WHERE user_id=?`, uid).
 		Scan(&u.PvpDefenseDeck.UserDeckNumber, &u.PvpDefenseDeck.LatestVersion)
@@ -546,6 +549,22 @@ func loadMapTables(db *sql.DB, uid int64, u *store.UserState) {
 			var v int64
 			rows.Scan(&k, &v)
 			u.PremiumItems[k] = v
+		})
+
+	queryRows(db, `SELECT history_type, count FROM user_play_history WHERE user_id=?`, uid,
+		func(rows *sql.Rows) {
+			var k int32
+			var v int64
+			rows.Scan(&k, &v)
+			u.PlayHistory[model.PlayHistoryType(k)] = v
+		})
+
+	queryRows(db, `SELECT category, day, events FROM user_play_history_activity WHERE user_id=?`, uid,
+		func(rows *sql.Rows) {
+			var category int32
+			var day, events int64
+			rows.Scan(&category, &day, &events)
+			u.PlayActivity[playhistory.ActivityKey{Category: model.PlayHistoryCategory(category), Day: day}] = events
 		})
 
 	queryRows(db, `SELECT explore_id, max_score, max_score_update_datetime, latest_version

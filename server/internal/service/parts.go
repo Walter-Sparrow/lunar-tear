@@ -199,6 +199,7 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 				part.PartsId, part.Level-1, part.Level, successRate, baseRate, goldCost)
 
 			grantPartsSubStatus(user, req.UserPartsUuid, part.Level, partDef, nowMillis)
+			store.AddPlayHistory(user, model.PlayHistoryTypeMemoirsEnhanced, 1, nowMillis)
 		} else {
 			log.Printf("[PartsService] Enhance: FAIL partsId=%d stays level %d (rate=%d‰ base=%d‰, cost=%d gold)",
 				part.PartsId, part.Level, successRate, baseRate, goldCost)

@@ -142,6 +142,9 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
+		if spend.count > 0 {
+			store.AddPlayHistory(user, model.PlayHistoryTypeWeaponsEnhanced, int64(spend.count), nowMillis)
+		}
 		log.Printf("[WeaponService] EnhanceByMaterial: weaponId=%d +%d exp (great success=%v) -> total=%d level=%d surplus=%v", weapon.WeaponId, spend.exp, isGreatSuccess, weapon.Exp, weapon.Level, surplus)
 
 		checkWeaponStoryUnlocks(catalog, user, weapon.WeaponId, weapon.Level, nowMillis)
@@ -269,6 +272,7 @@ func (s *WeaponServiceServer) Evolve(ctx context.Context, req *pb.EvolveRequest)
 				LatestVersion:            nowMillis,
 			}
 			user.WeaponNotes[evolvedId] = note
+			store.RecordPlayActivity(user, model.PlayHistoryTypeWeaponTypes, nowMillis)
 		} else {
 			changed := false
 			if note.MaxLevel < weapon.Level {
@@ -315,6 +319,7 @@ func (s *WeaponServiceServer) Evolve(ctx context.Context, req *pb.EvolveRequest)
 			}
 		}
 
+		store.AddPlayHistory(user, model.PlayHistoryTypeWeaponsEvolved, 1, nowMillis)
 		log.Printf("[WeaponService] Evolve: weaponId %d -> %d", oldWeaponId, evolvedId)
 
 		checkWeaponStoryUnlocks(catalog, user, evolvedId, weapon.Level, nowMillis)
@@ -417,6 +422,7 @@ func (s *WeaponServiceServer) EnhanceSkill(ctx context.Context, req *pb.EnhanceS
 
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
+		store.AddPlayHistory(user, model.PlayHistoryTypeWeaponSkills, 1, nowMillis)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("weapon enhance skill: %w", err)
@@ -587,6 +593,7 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 			user.WeaponNotes[weapon.WeaponId] = note
 		}
 
+		store.AddPlayHistory(user, model.PlayHistoryTypeWeaponsAscended, 1, nowMillis)
 		log.Printf("[WeaponService] LimitBreakByMaterial: weaponId=%d limitBreak -> %d", weapon.WeaponId, weapon.LimitBreakCount)
 	})
 	if err != nil {
@@ -667,6 +674,7 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 			user.WeaponNotes[weapon.WeaponId] = note
 		}
 
+		store.AddPlayHistory(user, model.PlayHistoryTypeWeaponsAscended, 1, nowMillis)
 		log.Printf("[WeaponService] LimitBreakByWeapon: weaponId=%d limitBreak -> %d (consumed %d weapons)", weapon.WeaponId, weapon.LimitBreakCount, consumedCount)
 	})
 	if err != nil {
@@ -788,6 +796,9 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
+		if consumedCount > 0 {
+			store.AddPlayHistory(user, model.PlayHistoryTypeWeaponsEnhanced, int64(consumedCount), nowMillis)
+		}
 		log.Printf("[WeaponService] EnhanceByWeapon: weaponId=%d +%d exp (great success=%v) -> total=%d level=%d surplus=%v", weapon.WeaponId, totalExp, isGreatSuccess, weapon.Exp, weapon.Level, surplus)
 
 		checkWeaponStoryUnlocks(catalog, user, weapon.WeaponId, weapon.Level, nowMillis)

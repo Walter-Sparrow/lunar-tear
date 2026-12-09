@@ -197,8 +197,10 @@ func (s *PvpServiceServer) concludeBattle(userId int64, battle store.PvpBattle, 
 	var rewardId int32
 	_, err = s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.PvpStatus.WinStreakCount = pvp.NextWinStreak(user.PvpStatus.WinStreakCount, user.PvpStatus.WinStreakCountUpdateDatetime, state.season.SeasonStartDatetime, attackerWon)
+		user.PvpStatus.BestWinStreakCount = max(user.PvpStatus.BestWinStreakCount, user.PvpStatus.WinStreakCount)
 		user.PvpStatus.WinStreakCountUpdateDatetime = state.nowMillis
 		user.PvpStatus.LatestVersion = state.nowMillis
+		store.RecordPlayActivity(user, model.PlayHistoryTypeArenaMatches, state.nowMillis)
 
 		if attackerWon {
 			rewardId = grantOneMatchReward(user, state, result.AttackerAfterPoint)

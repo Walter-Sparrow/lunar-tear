@@ -180,6 +180,14 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 		if drawErr != nil {
 			log.Printf("[GachaService] Draw error: %v", drawErr)
 			drawResult = &gacha.DrawResult{}
+			return
+		}
+
+		switch entry.GachaLabelType {
+		case model.GachaLabelChapter:
+			store.RecordPlayActivity(user, model.PlayHistoryTypeChapterSummons, gametime.NowMillis())
+		case model.GachaLabelEvent:
+			store.RecordPlayActivity(user, model.PlayHistoryTypeEventSummons, gametime.NowMillis())
 		}
 	})
 	if err != nil {

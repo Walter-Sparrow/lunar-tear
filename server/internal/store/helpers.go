@@ -10,6 +10,7 @@ import (
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/partslottery"
+	"lunar-tear/server/internal/playhistory"
 )
 
 const PlaceholderDeckPower int32 = 100
@@ -45,6 +46,27 @@ func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
 		log.Printf("[DeductPrice] unhandled priceType=%d priceId=%d amount=%d", priceType, priceId, amount)
 	}
 	return nil
+}
+
+func AddPlayHistory(user *UserState, historyType model.PlayHistoryType, count, nowMillis int64) {
+	user.PlayHistory[historyType] += count
+	RecordPlayActivity(user, historyType, nowMillis)
+}
+
+func RecordPlayActivity(user *UserState, historyType model.PlayHistoryType, nowMillis int64) {
+	category, ok := playhistory.CategoryOf(historyType)
+	if !ok {
+		return
+	}
+
+	windowStart := playhistory.WindowStart(nowMillis)
+	for key := range user.PlayActivity {
+		if key.Day < windowStart {
+			delete(user.PlayActivity, key)
+		}
+	}
+
+	user.PlayActivity[playhistory.ActivityKey{Category: category, Day: gametime.StartOfDayMillisAt(nowMillis)}]++
 }
 
 func DeductPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) {
@@ -161,6 +183,7 @@ func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMi
 			}
 		}
 	}
+	RecordPlayActivity(user, model.PlayHistoryTypeCharacterTypes, nowMillis)
 	key := uuid.New().String()
 	user.Costumes[key] = CostumeState{
 		UserCostumeUuid:     key,
@@ -182,6 +205,7 @@ func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, n
 			return
 		}
 	}
+	RecordPlayActivity(user, model.PlayHistoryTypeCompanionTypes, nowMillis)
 	key := uuid.New().String()
 	user.Companions[key] = CompanionState{
 		UserCompanionUuid:   key,
@@ -274,6 +298,7 @@ func (g *PossessionGranter) createParts(user *UserState, partsId int32, ref Part
 			FirstAcquisitionDatetime: nowMillis,
 			LatestVersion:            nowMillis,
 		}
+		RecordPlayActivity(user, model.PlayHistoryTypeMemoirTypes, nowMillis)
 	}
 	key := uuid.New().String()
 	user.Parts[key] = PartsState{
@@ -308,6 +333,7 @@ func (g *PossessionGranter) GrantWeapon(user *UserState, weaponId int32, nowMill
 			FirstAcquisitionDatetime: nowMillis,
 			LatestVersion:            nowMillis,
 		}
+		RecordPlayActivity(user, model.PlayHistoryTypeWeaponTypes, nowMillis)
 	}
 	weapon, ok := g.WeaponById[weaponId]
 	if !ok {

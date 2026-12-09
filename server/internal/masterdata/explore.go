@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"sort"
 
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/utils"
 )
 
 type ExploreCatalog struct {
-	Explores    map[int32]EntityMExplore
-	GradeScores map[int32][]EntityMExploreGradeScore // keyed by ExploreId, sorted desc by NecessaryScore
-	GradeAssets map[int32]int32                      // gradeId -> assetGradeIconId
+	Explores       map[int32]EntityMExplore
+	GradeScores    map[int32][]EntityMExploreGradeScore // keyed by ExploreId, sorted desc by NecessaryScore
+	GradeAssets    map[int32]int32                      // gradeId -> assetGradeIconId
+	GroupByExplore map[int32]model.ExploreGroup         // exploreId -> exploreGroupId
 }
 
 func LoadExploreCatalog() (*ExploreCatalog, error) {
@@ -29,10 +31,16 @@ func LoadExploreCatalog() (*ExploreCatalog, error) {
 		return nil, fmt.Errorf("load explore grade asset table: %w", err)
 	}
 
+	groups, err := utils.ReadTable[EntityMExploreGroup]("m_explore_group")
+	if err != nil {
+		return nil, fmt.Errorf("load explore group table: %w", err)
+	}
+
 	catalog := &ExploreCatalog{
-		Explores:    make(map[int32]EntityMExplore, len(explores)),
-		GradeScores: make(map[int32][]EntityMExploreGradeScore),
-		GradeAssets: make(map[int32]int32, len(gradeAssets)),
+		Explores:       make(map[int32]EntityMExplore, len(explores)),
+		GradeScores:    make(map[int32][]EntityMExploreGradeScore),
+		GradeAssets:    make(map[int32]int32, len(gradeAssets)),
+		GroupByExplore: make(map[int32]model.ExploreGroup, len(groups)),
 	}
 
 	for _, e := range explores {
@@ -48,6 +56,10 @@ func LoadExploreCatalog() (*ExploreCatalog, error) {
 			return rows[i].NecessaryScore > rows[j].NecessaryScore
 		})
 		catalog.GradeScores[eid] = rows
+	}
+
+	for _, g := range groups {
+		catalog.GroupByExplore[g.ExploreId] = model.ExploreGroup(g.ExploreGroupId)
 	}
 
 	for _, ga := range gradeAssets {

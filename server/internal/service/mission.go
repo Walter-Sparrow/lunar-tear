@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -23,9 +22,8 @@ func (s *MissionServiceServer) UpdateMissionProgress(ctx context.Context, req *p
 	log.Printf("[MissionService] UpdateMissionProgress: cage=%v pictureBook=%v", req.CageMeasurableValues, req.PictureBookMeasurableValues)
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	_, err := s.users.LoadUser(userId)
-	if err != nil {
-		return nil, fmt.Errorf("snapshot user: %w", err)
+	if err := recordWalkedDistance(s.users, userId, req.CageMeasurableValues); err != nil {
+		return nil, err
 	}
 
 	return &pb.UpdateMissionProgressResponse{}, nil

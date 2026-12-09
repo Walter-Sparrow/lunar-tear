@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/playhistory"
 )
 
 type SessionState struct {
@@ -124,6 +125,9 @@ type UserState struct {
 	PvpStatus        PvpStatusState
 	PvpDefenseDeck   PvpDefenseDeckState
 	PvpWeeklyResults map[int64]PvpWeeklyResultState
+
+	PlayHistory  map[model.PlayHistoryType]int64
+	PlayActivity map[playhistory.ActivityKey]int64
 }
 
 func (u *UserState) EnsureMaps() {
@@ -186,6 +190,12 @@ func (u *UserState) EnsureMaps() {
 	}
 	if u.PvpWeeklyResults == nil {
 		u.PvpWeeklyResults = make(map[int64]PvpWeeklyResultState)
+	}
+	if u.PlayHistory == nil {
+		u.PlayHistory = make(map[model.PlayHistoryType]int64)
+	}
+	if u.PlayActivity == nil {
+		u.PlayActivity = make(map[playhistory.ActivityKey]int64)
 	}
 	if u.QuestMissions == nil {
 		u.QuestMissions = make(map[QuestMissionKey]UserQuestMissionState)
@@ -720,6 +730,7 @@ type PvpStatusState struct {
 	LatestRewardReceivePvpSeasonId      int32
 	LatestRewardReceivePvpWeeklyVersion int64
 	WinStreakCount                      int32
+	BestWinStreakCount                  int32
 	WinStreakCountUpdateDatetime        int64
 	LatestVersion                       int64
 }

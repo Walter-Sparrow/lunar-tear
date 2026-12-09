@@ -53,6 +53,9 @@ func (s *QuestServiceServer) FinishEventQuest(ctx context.Context, req *pb.Finis
 	s.users.UpdateUser(userId, func(user *store.UserState) {
 		outcome = engine.HandleEventQuestFinish(user, req.EventQuestChapterId, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeEvent, req.EventQuestChapterId, req.QuestId, nowMillis, outcome.DropRewards)
+		if req.IsAnnihilated {
+			store.AddPlayHistory(user, model.PlayHistoryTypePartyEliminated, 1, nowMillis)
+		}
 	})
 
 	autoOrbitReward := emptyAutoOrbitReward()

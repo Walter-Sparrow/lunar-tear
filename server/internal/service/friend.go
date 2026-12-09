@@ -150,6 +150,10 @@ func (s *FriendServiceServer) GetFriendList(ctx context.Context, req *pb.GetFrie
 	log.Printf("[FriendService] GetFriendList")
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
+	if err := recordWalkedDistance(s.users, userId, req.CageMeasurableValues); err != nil {
+		return nil, err
+	}
+
 	list, err := s.friends.FriendList(userId, gametime.StartOfDayMillis())
 	if err != nil {
 		return nil, fmt.Errorf("load friend list: %w", err)

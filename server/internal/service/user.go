@@ -79,6 +79,11 @@ func (s *UserServiceServer) Auth(ctx context.Context, req *pb.AuthUserRequest) (
 
 	nowMillis := gametime.NowMillis()
 	user, err := s.users.UpdateUser(session.UserId, func(user *store.UserState) {
+		if user.Login.LastLoginDatetime < gametime.StartOfDayMillisAt(nowMillis) {
+			user.Login.TotalLoginCount++
+			store.RecordPlayActivity(user, model.PlayHistoryTypeDaysLoggedIn, nowMillis)
+		}
+
 		user.Login.LastLoginDatetime = nowMillis
 		user.Login.LatestVersion = nowMillis
 	})
@@ -202,6 +207,11 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
 		}
 	}
 
+	history, err := s.gamePlayHistory(userId, user, s.holder.Get())
+	if err != nil {
+		return nil, err
+	}
+
 	deckPower := int32(0)
 	deckCharacters := []*pb.ProfileDeckCharacter{}
 	if deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: 1}]; ok {
@@ -245,11 +255,8 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
 			Power:         deckPower,
 			DeckCharacter: deckCharacters,
 		},
-		PvpInfo: pvpInfo,
-		GamePlayHistory: &pb.GamePlayHistory{
-			HistoryItem:              []*pb.PlayHistoryItem{},
-			HistoryCategoryGraphItem: []*pb.PlayHistoryCategoryGraphItem{},
-		},
+		PvpInfo:         pvpInfo,
+		GamePlayHistory: history,
 	}, nil
 }
 
@@ -308,7 +315,20 @@ func (s *UserServiceServer) CheckTransferSetting(ctx context.Context, _ *emptypb
 }
 
 func (s *UserServiceServer) GetUserGamePlayNote(ctx context.Context, req *pb.GetUserGamePlayNoteRequest) (*pb.GetUserGamePlayNoteResponse, error) {
-	return &pb.GetUserGamePlayNoteResponse{}, nil
+	log.Printf("[UserService] GetUserGamePlayNote: type=%d", req.GamePlayHistoryTypeId)
+
+	userId := CurrentUserId(ctx, s.users, s.sessions)
+	user, err := s.users.LoadUser(userId)
+	if err != nil {
+		return nil, fmt.Errorf("load user: %w", err)
+	}
+
+	count, err := s.playHistoryCount(userId, user, s.holder.Get(), model.PlayHistoryType(req.GamePlayHistoryTypeId))
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.GetUserGamePlayNoteResponse{ProgressValue: int32(count)}, nil
 }
 
 func (s *UserServiceServer) resolveAuthToken(token string) (facebookId int64, err error) {

@@ -93,6 +93,9 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 
 		costume.LatestVersion = nowMillis
 		user.Costumes[req.UserCostumeUuid] = costume
+		if spend.count > 0 {
+			store.AddPlayHistory(user, model.PlayHistoryTypeCharactersEnhanced, int64(spend.count), nowMillis)
+		}
 		log.Printf("[CostumeService] Enhance: costumeId=%d +%d exp (great success=%v) -> total=%d level=%d surplus=%v", costume.CostumeId, spend.exp, isGreatSuccess, costume.Exp, costume.Level, surplus)
 	})
 	if err != nil {
@@ -312,6 +315,7 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 		skill.Level = currentLevel + addCount
 		skill.LatestVersion = nowMillis
 		user.CostumeActiveSkills[req.UserCostumeUuid] = skill
+		store.AddPlayHistory(user, model.PlayHistoryTypeCharacterSkills, 1, nowMillis)
 		log.Printf("[CostumeService] EnhanceActiveSkill: costumeId=%d level %d -> %d", costume.CostumeId, currentLevel, skill.Level)
 	})
 	if err != nil {
@@ -368,6 +372,7 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 		costume.LimitBreakCount++
 		costume.LatestVersion = nowMillis
 		user.Costumes[req.UserCostumeUuid] = costume
+		store.AddPlayHistory(user, model.PlayHistoryTypeCharactersAscended, 1, nowMillis)
 		log.Printf("[CostumeService] LimitBreak: costumeId=%d limitBreak -> %d", costume.CostumeId, costume.LimitBreakCount)
 	})
 	if err != nil {

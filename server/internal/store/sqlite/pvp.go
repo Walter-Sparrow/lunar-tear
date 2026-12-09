@@ -206,6 +206,16 @@ func (s *SQLiteStore) PvpBestFinalRank(userId int64) (int32, error) {
 	return rank, nil
 }
 
+func (s *SQLiteStore) PvpMatchesPlayed(userId int64) (int64, error) {
+	var matches int64
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pvp_battles WHERE attacker_user_id = ? AND state = ?`,
+		userId, model.PvpBattleStateFinished).Scan(&matches); err != nil {
+		return 0, fmt.Errorf("query pvp matches played: %w", err)
+	}
+
+	return matches, nil
+}
+
 func (s *SQLiteStore) PvpUnclaimedSeasonResults(userId int64) ([]store.PvpSeasonResult, error) {
 	rows, err := s.db.Query(`SELECT e.season_id, e.final_rank FROM pvp_season_entries e
 		JOIN pvp_seasons s ON s.season_id = e.season_id

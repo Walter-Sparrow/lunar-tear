@@ -8,6 +8,7 @@ import (
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
@@ -67,6 +68,7 @@ func (s *CompanionServiceServer) Enhance(ctx context.Context, req *pb.CompanionE
 		companion.Level = targetLevel
 		companion.LatestVersion = nowMillis
 		user.Companions[req.UserCompanionUuid] = companion
+		store.AddPlayHistory(user, model.PlayHistoryTypeCompanionsEnhanced, 1, nowMillis)
 		log.Printf("[CompanionService] Enhance: companionId=%d level -> %d", companion.CompanionId, targetLevel)
 	})
 	if err != nil {

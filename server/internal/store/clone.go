@@ -86,6 +86,8 @@ func CloneUserState(u UserState) UserState {
 	out.AutoSaleSettings = maps.Clone(u.AutoSaleSettings)
 	out.CharacterRebirths = maps.Clone(u.CharacterRebirths)
 	out.PvpWeeklyResults = maps.Clone(u.PvpWeeklyResults)
+	out.PlayHistory = maps.Clone(u.PlayHistory)
+	out.PlayActivity = maps.Clone(u.PlayActivity)
 	out.QuestAutoOrbit.AccumulatedDrops = append([]AutoOrbitDropEntry(nil), u.QuestAutoOrbit.AccumulatedDrops...)
 	return out
 }
