@@ -28,5 +28,6 @@ const (
 	NetworkMessageCodeTimeLimitExceeded     NetworkMessageCode = 105000
 	NetworkMessageCodeNotEnoughBattlePoint  NetworkMessageCode = 200021
 	NetworkMessageCodeCharacterNotInLoadout NetworkMessageCode = 205001
+	NetworkMessageCodeNotEnoughGem          NetworkMessageCode = 290030
 	NetworkMessageCodeProcessFailed         NetworkMessageCode = 900000
 )

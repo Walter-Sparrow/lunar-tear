@@ -45,6 +45,8 @@ type GameConfig struct {
 	CostumeLotteryEffectUnlockSlotConsumeGold int32
 	CostumeLotteryEffectDrawSlotConsumeGold   int32
 
+	NecessaryGemCountForGuerrillaOpen int32
+
 	UserFriendMaxNumber               int32
 	UserFriendReceiveRequestMaxNumber int32
 	UserFriendSendCheerMaxNumber      int32
@@ -99,6 +101,8 @@ func LoadGameConfig() (*GameConfig, error) {
 
 	cfg.CostumeLotteryEffectUnlockSlotConsumeGold = parseInt32(kv, "COSTUME_LOTTERY_EFFECT_UNLOCK_SLOT_CONSUME_GOLD")
 	cfg.CostumeLotteryEffectDrawSlotConsumeGold = parseInt32(kv, "COSTUME_LOTTERY_EFFECT_DRAW_SLOT_CONSUME_GOLD")
+
+	cfg.NecessaryGemCountForGuerrillaOpen = parseInt32(kv, "NECESSARY_GEM_COUNT_FOR_GUERRILLA_OPEN")
 
 	cfg.UserFriendMaxNumber = parseInt32(kv, "USER_FRIEND_MAX_NUMBER")
 	cfg.UserFriendReceiveRequestMaxNumber = parseInt32(kv, "USER_FRIEND_RECEIVE_REQUEST_MAX_NUMBER")

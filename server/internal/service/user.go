@@ -115,8 +115,12 @@ func (s *UserServiceServer) GameStart(ctx context.Context, _ *emptypb.Empty) (*p
 	}
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
+	cat := s.holder.Get()
 	s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.GameStartDatetime = gametime.NowMillis()
+		cat.QuestHandler.Granter.SyncWeaponStories(user, user.GameStartDatetime)
+		resetGuerrillaDailyCount(user, user.GameStartDatetime)
+		restockShopItems(cat.Shop, user, user.GameStartDatetime)
 	})
 
 	return &pb.GameStartResponse{}, nil

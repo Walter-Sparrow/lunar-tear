@@ -423,24 +423,39 @@ func (g *PossessionGranter) GrantWeapon(user *UserState, weaponId int32, nowMill
 	}
 
 	g.populateWeaponSkillsAbilities(user, key, weapon)
-	if weapon.WeaponStoryReleaseConditionGroupId != 0 {
-		changed := false
-		for _, cond := range g.ReleaseConditions[weapon.WeaponStoryReleaseConditionGroupId] {
-			switch cond.WeaponStoryReleaseConditionType {
-			case model.WeaponStoryReleaseConditionTypeAcquisition:
+	if g.unlockWeaponStories(user, weaponId, weapon, nowMillis) {
+		g.LastChangedStoryWeaponIds = append(g.LastChangedStoryWeaponIds, weaponId)
+	}
+}
+
+func (g *PossessionGranter) unlockWeaponStories(user *UserState, weaponId int32, weapon WeaponRef, nowMillis int64) bool {
+	if weapon.WeaponStoryReleaseConditionGroupId == 0 {
+		return false
+	}
+
+	changed := false
+	for _, cond := range g.ReleaseConditions[weapon.WeaponStoryReleaseConditionGroupId] {
+		switch cond.WeaponStoryReleaseConditionType {
+		case model.WeaponStoryReleaseConditionTypeAcquisition:
+			if grantWeaponStoryUnlock(user, weaponId, cond.StoryIndex, nowMillis) {
+				changed = true
+			}
+		case model.WeaponStoryReleaseConditionTypeQuestClear:
+			if qs, ok := user.Quests[cond.ConditionValue]; ok && qs.QuestStateType == model.UserQuestStateTypeCleared {
 				if grantWeaponStoryUnlock(user, weaponId, cond.StoryIndex, nowMillis) {
 					changed = true
 				}
-			case model.WeaponStoryReleaseConditionTypeQuestClear:
-				if qs, ok := user.Quests[cond.ConditionValue]; ok && qs.QuestStateType == model.UserQuestStateTypeCleared {
-					if grantWeaponStoryUnlock(user, weaponId, cond.StoryIndex, nowMillis) {
-						changed = true
-					}
-				}
 			}
 		}
-		if changed {
-			g.LastChangedStoryWeaponIds = append(g.LastChangedStoryWeaponIds, weaponId)
+	}
+
+	return changed
+}
+
+func (g *PossessionGranter) SyncWeaponStories(user *UserState, nowMillis int64) {
+	for _, w := range user.Weapons {
+		if weapon, ok := g.WeaponById[w.WeaponId]; ok {
+			g.unlockWeaponStories(user, w.WeaponId, weapon, nowMillis)
 		}
 	}
 }

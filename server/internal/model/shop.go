@@ -7,3 +7,12 @@ const (
 	ShopGroupTypeExchangeShop int32 = 4
 	ShopGroupTypeRecoveryShop int32 = 5
 )
+
+type AutoResetType int32
+
+const (
+	AutoResetTypeUnknown AutoResetType = 0
+	AutoResetTypeNone    AutoResetType = 1
+	AutoResetTypeDaily   AutoResetType = 2
+	AutoResetTypeMonthly AutoResetType = 3
+)

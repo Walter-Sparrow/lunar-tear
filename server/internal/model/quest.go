@@ -194,6 +194,14 @@ const (
 	WeaponStoryReleaseConditionTypeMainFlowSceneProgress        WeaponStoryReleaseConditionType = 7
 )
 
+type ConditionOperationType int32
+
+const (
+	ConditionOperationTypeUnknown ConditionOperationType = 0
+	ConditionOperationTypeAnd     ConditionOperationType = 1
+	ConditionOperationTypeOr      ConditionOperationType = 2
+)
+
 type UserQuestStateType int32
 
 const (

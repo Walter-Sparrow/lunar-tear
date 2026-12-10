@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/utils"
 )
@@ -13,12 +14,40 @@ type ExchangeShopCell struct {
 	ShopItemId int32
 }
 
+type ShopLimitedStock struct {
+	MaxCount    int32
+	ResetType   model.AutoResetType
+	ResetPeriod int32
+}
+
+// The client only labels daily and monthly resets with their boundary; a
+// period other than 1 has no stated boundary.
+func (s ShopLimitedStock) ResetBoundary(nowMillis int64) (int64, bool) {
+	if s.ResetPeriod != 1 {
+		return 0, false
+	}
+
+	switch s.ResetType {
+	case model.AutoResetTypeDaily:
+		return gametime.StartOfDayMillisAt(nowMillis), true
+	case model.AutoResetTypeMonthly:
+		return gametime.StartOfMonthMillisAt(nowMillis), true
+	}
+
+	return 0, false
+}
+
+func (s ShopLimitedStock) IsEnforced() bool {
+	return s.ResetType == model.AutoResetTypeNone || s.ResetPeriod == 1
+}
+
 type ShopCatalog struct {
 	Items             map[int32]EntityMShopItem
 	Contents          map[int32][]EntityMShopItemContentPossession
 	Effects           map[int32][]EntityMShopItemContentEffect
-	MaxStaminaMillis  map[int32]int32              // level -> max stamina in millis
-	LimitedStock      map[int32]int32              // stock id -> max count
+	MaxStaminaMillis  map[int32]int32 // level -> max stamina in millis
+	LimitedStock      map[int32]ShopLimitedStock
+	ReplaceableGems   []EntityMShopReplaceableGem  // sorted by LineupUpdateCountLowerLimit descending
 	ItemShopPool      []int32                      // shop item IDs for the replaceable item shop, sorted by cell sort order
 	ExchangeShopCells map[int32][]ExchangeShopCell // shopId -> sorted cells for exchange shops
 	GroupTypeByItem   map[int32]int32              // shop item id -> ShopGroupType, item shop and exchange shop items only
@@ -51,7 +80,7 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 		Contents:         make(map[int32][]EntityMShopItemContentPossession, len(contents)),
 		Effects:          make(map[int32][]EntityMShopItemContentEffect, len(effects)),
 		MaxStaminaMillis: make(map[int32]int32, len(userLevels)),
-		LimitedStock:     make(map[int32]int32, len(stockRows)),
+		LimitedStock:     make(map[int32]ShopLimitedStock, len(stockRows)),
 	}
 	for _, row := range items {
 		catalog.Items[row.ShopItemId] = row
@@ -66,8 +95,20 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 		catalog.MaxStaminaMillis[ul.UserLevel] = ul.MaxStamina * 1000
 	}
 	for _, row := range stockRows {
-		catalog.LimitedStock[row.ShopItemLimitedStockId] = row.MaxCount
+		catalog.LimitedStock[row.ShopItemLimitedStockId] = ShopLimitedStock{
+			MaxCount:    row.MaxCount,
+			ResetType:   model.AutoResetType(row.ShopItemAutoResetType),
+			ResetPeriod: row.ShopItemAutoResetPeriod,
+		}
 	}
+
+	catalog.ReplaceableGems, err = utils.ReadTable[EntityMShopReplaceableGem]("m_shop_replaceable_gem")
+	if err != nil {
+		return nil, fmt.Errorf("load shop replaceable gem table: %w", err)
+	}
+	sort.Slice(catalog.ReplaceableGems, func(i, j int) bool {
+		return catalog.ReplaceableGems[i].LineupUpdateCountLowerLimit > catalog.ReplaceableGems[j].LineupUpdateCountLowerLimit
+	})
 
 	shops, err := utils.ReadTable[EntityMShop]("m_shop")
 	if err != nil {
@@ -115,6 +156,13 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 				catalog.GroupTypeByItem[pc.ShopItemId] = model.ShopGroupTypeItemShop
 			}
 
+		case model.ShopGroupTypePremiumShop:
+			for _, cg := range entries {
+				if itemId, ok := cellIdToItemId[cg.ShopItemCellId]; ok {
+					catalog.GroupTypeByItem[itemId] = model.ShopGroupTypePremiumShop
+				}
+			}
+
 		case model.ShopGroupTypeExchangeShop:
 			var sc []ExchangeShopCell
 			for _, cg := range entries {
@@ -131,4 +179,16 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 	}
 
 	return catalog, nil
+}
+
+// Mirrors the client's price lookup: the row with the highest lower limit not
+// above the stored update count, free when none applies.
+func (c *ShopCatalog) RefreshGemPrice(lineupUpdateCount int32) int32 {
+	for _, row := range c.ReplaceableGems {
+		if row.LineupUpdateCountLowerLimit <= lineupUpdateCount {
+			return row.NecessaryGem
+		}
+	}
+
+	return 0
 }

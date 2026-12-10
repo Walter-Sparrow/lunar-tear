@@ -43,6 +43,7 @@ type QuestCatalog struct {
 	PartsRunByDropRewardId             map[int32][]int32
 	DungeonFloorByQuestId              map[int32]int32
 	QuestBonus                         *QuestBonusCatalog
+	GuerrillaFreeOpens                 []EntityMEventQuestGuerrillaFreeOpen
 
 	UserExpThresholds       []int32
 	CharacterExpThresholds  []int32
@@ -223,9 +224,9 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		return nil, fmt.Errorf("load weapon ability group table: %w", err)
 	}
 
-	releaseConditions, err := utils.ReadTable[EntityMWeaponStoryReleaseConditionGroup]("m_weapon_story_release_condition_group")
+	releaseConditions, err := readWeaponStoryReleaseConditions()
 	if err != nil {
-		return nil, fmt.Errorf("load weapon story release condition table: %w", err)
+		return nil, err
 	}
 
 	costumeMasters, err := utils.ReadTable[EntityMCostume]("m_costume")
@@ -636,7 +637,13 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		return nil, err
 	}
 
+	guerrillaFreeOpens, err := utils.ReadTable[EntityMEventQuestGuerrillaFreeOpen]("m_event_quest_guerrilla_free_open")
+	if err != nil {
+		return nil, fmt.Errorf("load guerrilla free open table: %w", err)
+	}
+
 	return &QuestCatalog{
+		GuerrillaFreeOpens:                 guerrillaFreeOpens,
 		SceneById:                          sceneById,
 		MissionById:                        missionById,
 		QuestById:                          questById,
@@ -727,4 +734,14 @@ func buildPartsRuns(rewards []EntityMBattleDropReward, parts *PartsCatalog) map[
 	}
 
 	return runByDropRewardId
+}
+
+func (c *QuestCatalog) GuerrillaFreeOpenAt(nowMillis int64) (EntityMEventQuestGuerrillaFreeOpen, bool) {
+	for _, row := range c.GuerrillaFreeOpens {
+		if nowMillis >= row.StartDatetime && nowMillis < row.EndDatetime {
+			return row, true
+		}
+	}
+
+	return EntityMEventQuestGuerrillaFreeOpen{}, false
 }

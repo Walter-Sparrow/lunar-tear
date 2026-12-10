@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -102,19 +103,48 @@ func (s *QuestServiceServer) UpdateEventQuestSceneProgress(ctx context.Context, 
 	return &pb.UpdateEventQuestSceneProgressResponse{}, nil
 }
 
-const defaultGuerrillaFreeOpenMinutes = int32(60)
-
 func (s *QuestServiceServer) StartGuerrillaFreeOpen(ctx context.Context, req *emptypb.Empty) (*pb.StartGuerrillaFreeOpenResponse, error) {
 	log.Printf("[QuestService] StartGuerrillaFreeOpen")
 
+	cat := s.holder.Get()
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+
+	open, ok := cat.Quest.GuerrillaFreeOpenAt(nowMillis)
+	if !ok {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
+
+	var chargeErr error
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		resetGuerrillaDailyCount(user, nowMillis)
+		if user.GuerrillaFreeOpen.DailyOpenedCount >= open.DailyOpenMaxCount {
+			if chargeErr = store.DeductPrice(user, model.PriceTypeGem, 0, cat.GameConfig.NecessaryGemCountForGuerrillaOpen); chargeErr != nil {
+				return
+			}
+		}
+
 		user.GuerrillaFreeOpen.StartDatetime = nowMillis
-		user.GuerrillaFreeOpen.OpenMinutes = defaultGuerrillaFreeOpenMinutes
+		user.GuerrillaFreeOpen.OpenMinutes = open.OpenMinutes
 		user.GuerrillaFreeOpen.DailyOpenedCount++
 		user.GuerrillaFreeOpen.LatestVersion = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("start guerrilla free open: %w", err)
+	}
+	if chargeErr != nil {
+		log.Printf("[QuestService] StartGuerrillaFreeOpen: %v", chargeErr)
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeNotEnoughGem)
+	}
 
 	return &pb.StartGuerrillaFreeOpenResponse{}, nil
+}
+
+// The client reads DailyOpenedCount as stored, without any time check.
+func resetGuerrillaDailyCount(user *store.UserState, nowMillis int64) {
+	open := &user.GuerrillaFreeOpen
+	if open.DailyOpenedCount > 0 && open.StartDatetime < gametime.StartOfDayMillisAt(nowMillis) {
+		open.DailyOpenedCount = 0
+		open.LatestVersion = nowMillis
+	}
 }
