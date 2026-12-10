@@ -107,17 +107,6 @@ func (c *BigHuntCatalog) ResolveGradeIconId(bossId int32, score int64) int32 {
 	return iconId
 }
 
-func (c *BigHuntCatalog) CollectNewRewards(scoreRewardGroupId int32, oldMax, newMax int64) []RewardItem {
-	thresholds := c.ScoreRewardThresholds[scoreRewardGroupId]
-	var items []RewardItem
-	for _, t := range thresholds {
-		if t.NecessaryScore > oldMax && t.NecessaryScore <= newMax {
-			items = append(items, c.RewardItems[t.BigHuntRewardGroupId]...)
-		}
-	}
-	return items
-}
-
 func (c *BigHuntCatalog) CollectReachedTierRewards(scoreRewardGroupId int32, score int64) []RewardItem {
 	if score <= 0 {
 		return nil

@@ -757,11 +757,11 @@ func loadMapTables(l *userLoader, u *store.UserState) {
 		u.BigHuntMaxScores[id] = v
 	})
 
-	l.rows("user_big_hunt_statuses", `SELECT big_hunt_boss_id, daily_challenge_count, latest_challenge_datetime, last_daily_reward_received_day_version, latest_version
+	l.rows("user_big_hunt_statuses", `SELECT big_hunt_boss_id, daily_challenge_count, latest_challenge_datetime, latest_version
 		FROM user_big_hunt_statuses WHERE user_id=?`, func(rows *rowScan) {
 		var id int32
 		var v store.BigHuntStatus
-		rows.Scan(&id, &v.DailyChallengeCount, &v.LatestChallengeDatetime, &v.LastDailyRewardReceivedDayVersion, &v.LatestVersion)
+		rows.Scan(&id, &v.DailyChallengeCount, &v.LatestChallengeDatetime, &v.LatestVersion)
 		u.BigHuntStatuses[id] = v
 	})
 

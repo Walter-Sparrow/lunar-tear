@@ -667,10 +667,9 @@ type BigHuntMaxScore struct {
 }
 
 type BigHuntStatus struct {
-	DailyChallengeCount               int32
-	LatestChallengeDatetime           int64
-	LastDailyRewardReceivedDayVersion int64
-	LatestVersion                     int64
+	DailyChallengeCount     int32
+	LatestChallengeDatetime int64
+	LatestVersion           int64
 }
 
 type BigHuntScheduleScoreKey struct {

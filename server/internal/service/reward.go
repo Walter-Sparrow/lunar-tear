@@ -45,42 +45,12 @@ func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *empty
 	nowMillis := gametime.NowMillis()
 	weeklyVersion := gametime.WeeklyVersion(nowMillis)
 	lastWeekVersion := gametime.PreviousWeeklyVersion(weeklyVersion)
-	today := gametime.StartOfDayMillis()
 
 	var weeklyScoreResults []*pb.WeeklyScoreResult
 	var lastWeekRewards []*pb.BigHuntReward
 	isReceived := false
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		for bossQuestId, bossQuest := range bhCatalog.BossQuestById {
-			st := user.BigHuntStatuses[bossQuestId]
-			if st.LastDailyRewardReceivedDayVersion >= today {
-				continue
-			}
-			rewardGroupId := bhCatalog.ResolveActiveScoreRewardGroupId(bossQuest.BigHuntScoreRewardGroupScheduleId, nowMillis)
-			if rewardGroupId == 0 {
-				continue
-			}
-			maxScore := user.BigHuntScheduleMaxScores[store.BigHuntScheduleScoreKey{
-				BigHuntScheduleId: bhCatalog.ActiveScheduleId,
-				BigHuntBossId:     bossQuest.BigHuntBossId,
-			}].MaxScore
-			if maxScore <= 0 {
-				continue
-			}
-			items := bhCatalog.CollectReachedTierRewards(rewardGroupId, maxScore)
-			for _, item := range items {
-				granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
-			}
-			if len(items) > 0 {
-				log.Printf("[RewardService] ReceiveBigHuntReward: bossQuestId=%d granted %d daily rewards (maxScore=%d, group=%d)",
-					bossQuestId, len(items), maxScore, rewardGroupId)
-			}
-			st.LastDailyRewardReceivedDayVersion = today
-			st.LatestVersion = nowMillis
-			user.BigHuntStatuses[bossQuestId] = st
-		}
-
 		if !masterdata.BigHuntWeeklyClaimable(user.BigHuntWeeklyStatuses, lastWeekVersion) {
 			return
 		}
