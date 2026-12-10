@@ -4,13 +4,6 @@ func (c *Catalog) QuestStamina(t QuestTarget, f Filter) StaminaMul {
 	return questPermilMin(c.quest, QuestEffectStaminaConsume, t, f)
 }
 
-func (c *Catalog) QuestDropRate(t QuestTarget, f Filter) DropRateMul {
-	return DropRateMul{
-		ratePermil:  c.bestQuestEffectValue(QuestEffectDropRate, t, f),
-		countPermil: c.bestQuestEffectValue(QuestEffectDropCount, t, f),
-	}
-}
-
 func (c *Catalog) QuestClearGold(t QuestTarget, f Filter) ClearGoldMul {
 	return ClearGoldMul{bonusPermil: c.bestQuestEffectValue(QuestEffectClearRewardGold, t, f)}
 }

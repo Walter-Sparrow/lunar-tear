@@ -32,3 +32,23 @@ func TestSettleQuestStateAfterFinish(t *testing.T) {
 		}
 	}
 }
+
+func TestReplayFlowRewardDue(t *testing.T) {
+	received := map[int32]store.QuestReplayFlowRewardGroup{30001: {ReceiveDatetime: 1}}
+
+	cases := []struct {
+		name    string
+		groupId int32
+		want    bool
+	}{
+		{"never received", 30002, true},
+		{"already received", 30001, false},
+		{"quest has no group", 0, false},
+	}
+
+	for _, c := range cases {
+		if got := replayFlowRewardDue(received, c.groupId); got != c.want {
+			t.Errorf("%s: due = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

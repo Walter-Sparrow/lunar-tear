@@ -224,6 +224,12 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, t
 	for _, reward := range outcome.ReplayFlowFirstClearRewards {
 		h.applyRewardPossession(user, reward.PossessionType, reward.PossessionId, reward.Count, nowMillis)
 	}
+	if len(outcome.ReplayFlowFirstClearRewards) > 0 {
+		user.QuestReplayFlowRewardGroups[h.QuestById[questId].QuestReplayFlowRewardGroupId] = store.QuestReplayFlowRewardGroup{
+			ReceiveDatetime: nowMillis,
+			LatestVersion:   nowMillis,
+		}
+	}
 	questState.QuestStateType = model.UserQuestStateTypeCleared
 	questState = recordClears(questState, 1, nowMillis)
 	questState.IsBattleOnly = false

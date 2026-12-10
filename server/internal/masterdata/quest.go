@@ -13,6 +13,12 @@ type BattleDropInfo struct {
 	BattleDropCategoryId int32
 }
 
+type SceneChoiceKey struct {
+	QuestSceneId  int32
+	QuestFlowType model.QuestFlowType
+	ChoiceNumber  int32
+}
+
 type QuestCatalog struct {
 	SceneById                          map[int32]EntityMQuestScene
 	MissionById                        map[int32]EntityMQuestMission
@@ -31,6 +37,8 @@ type QuestCatalog struct {
 	PickupRewardIdsByGroupId           map[int32][]int32
 	BattleDropsByQuestId               map[int32][]BattleDropInfo
 	ReplayFlowRewardsByGroupId         map[int32][]EntityMQuestReplayFlowRewardGroup
+	SceneChoiceEffectIdByKey           map[SceneChoiceKey]int32
+	SceneChoiceGroupingIdByEffectId    map[int32]int32
 	RentalQuestIds                     map[int32]bool
 	TutorialUnlockConditions           []EntityMTutorialUnlockCondition
 	ChapterLastSceneByQuestId          map[int32]int32
@@ -39,6 +47,7 @@ type QuestCatalog struct {
 	RouteCompletionQuestId             map[int32]int32
 	BattleOnlyTargetSceneByQuestId     map[int32]int32
 	MainQuestChapterIdByQuestId        map[int32]int32
+	MainQuestDifficultyByQuestId       map[int32]int32
 	EventQuestTypeByChapterId          map[int32]int32
 	PartsRunByDropRewardId             map[int32][]int32
 	DungeonFloorByQuestId              map[int32]int32
@@ -203,6 +212,28 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		}
 		return replayFlowRewards[i].SortOrder < replayFlowRewards[j].SortOrder
 	})
+
+	sceneChoices, err := utils.ReadTable[EntityMQuestSceneChoice]("m_quest_scene_choice")
+	if err != nil {
+		return nil, fmt.Errorf("load quest scene choice table: %w", err)
+	}
+	sceneChoiceEffectIdByKey := make(map[SceneChoiceKey]int32, len(sceneChoices))
+	for _, choice := range sceneChoices {
+		sceneChoiceEffectIdByKey[SceneChoiceKey{
+			QuestSceneId:  choice.MainFlowQuestSceneId,
+			QuestFlowType: model.QuestFlowType(choice.QuestFlowType),
+			ChoiceNumber:  choice.ChoiceNumber,
+		}] = choice.QuestSceneChoiceEffectId
+	}
+
+	sceneChoiceEffects, err := utils.ReadTable[EntityMQuestSceneChoiceEffect]("m_quest_scene_choice_effect")
+	if err != nil {
+		return nil, fmt.Errorf("load quest scene choice effect table: %w", err)
+	}
+	sceneChoiceGroupingIdByEffectId := make(map[int32]int32, len(sceneChoiceEffects))
+	for _, effect := range sceneChoiceEffects {
+		sceneChoiceGroupingIdByEffectId[effect.QuestSceneChoiceEffectId] = effect.QuestSceneChoiceGroupingId
+	}
 
 	missionRewards, err := utils.ReadTable[EntityMQuestMissionReward]("m_quest_mission_reward")
 	if err != nil {
@@ -409,11 +440,32 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		chapterBySequenceId[chapter.MainQuestSequenceGroupId] = chapter
 	}
 	routeIdByQuestId := make(map[int32]int32)
-	mainQuestChapterIdByQuestId := make(map[int32]int32)
 	for _, sequence := range sequences {
 		if chapter, ok := chapterBySequenceId[sequence.MainQuestSequenceId]; ok {
 			routeIdByQuestId[sequence.QuestId] = chapter.MainQuestRouteId
-			mainQuestChapterIdByQuestId[sequence.QuestId] = chapter.MainQuestChapterId
+		}
+	}
+
+	sequenceGroups, err := utils.ReadTable[EntityMMainQuestSequenceGroup]("m_main_quest_sequence_group")
+	if err != nil {
+		return nil, fmt.Errorf("load main quest sequence group table: %w", err)
+	}
+	questIdsBySequenceId := make(map[int32][]int32)
+	for _, sequence := range sequences {
+		questIdsBySequenceId[sequence.MainQuestSequenceId] = append(questIdsBySequenceId[sequence.MainQuestSequenceId], sequence.QuestId)
+	}
+	sequenceGroupsByGroupId := make(map[int32][]EntityMMainQuestSequenceGroup)
+	for _, row := range sequenceGroups {
+		sequenceGroupsByGroupId[row.MainQuestSequenceGroupId] = append(sequenceGroupsByGroupId[row.MainQuestSequenceGroupId], row)
+	}
+	mainQuestChapterIdByQuestId := make(map[int32]int32)
+	mainQuestDifficultyByQuestId := make(map[int32]int32)
+	for _, chapter := range chapters {
+		for _, row := range sequenceGroupsByGroupId[chapter.MainQuestSequenceGroupId] {
+			for _, questId := range questIdsBySequenceId[row.MainQuestSequenceId] {
+				mainQuestChapterIdByQuestId[questId] = chapter.MainQuestChapterId
+				mainQuestDifficultyByQuestId[questId] = row.DifficultyType
+			}
 		}
 	}
 
@@ -661,6 +713,8 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		PickupRewardIdsByGroupId:           pickupRewardIdsByGroupId,
 		BattleDropsByQuestId:               battleDropsByQuestId,
 		ReplayFlowRewardsByGroupId:         replayFlowRewardsByGroupId,
+		SceneChoiceEffectIdByKey:           sceneChoiceEffectIdByKey,
+		SceneChoiceGroupingIdByEffectId:    sceneChoiceGroupingIdByEffectId,
 		RentalQuestIds:                     rentalQuestIds,
 		TutorialUnlockConditions:           tutorialUnlockConds,
 		ChapterLastSceneByQuestId:          chapterLastSceneByQuestId,
@@ -669,6 +723,7 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		RouteCompletionQuestId:             routeCompletionQuestId,
 		BattleOnlyTargetSceneByQuestId:     battleOnlyTargetSceneByQuestId,
 		MainQuestChapterIdByQuestId:        mainQuestChapterIdByQuestId,
+		MainQuestDifficultyByQuestId:       mainQuestDifficultyByQuestId,
 		EventQuestTypeByChapterId:          eventQuestTypeByChapterId,
 		PartsRunByDropRewardId:             partsRunByDropRewardId,
 		DungeonFloorByQuestId:              dungeonFloorByQuestId,

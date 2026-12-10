@@ -32,6 +32,15 @@ func appendMissionRewards(dst []RewardGrant, src []masterdata.EntityMQuestMissio
 	return dst
 }
 
+func replayFlowRewardDue(received map[int32]store.QuestReplayFlowRewardGroup, groupId int32) bool {
+	if groupId <= 0 {
+		return false
+	}
+	_, done := received[groupId]
+
+	return !done
+}
+
 func (h *QuestHandler) firstClearRewardGroupId(user *store.UserState, questDef masterdata.EntityMQuest) int32 {
 	rewardGroupId := questDef.QuestFirstClearRewardGroupId
 	for _, switchRow := range h.FirstClearRewardSwitchesByQuestId[questDef.QuestId] {
@@ -65,7 +74,7 @@ func (h *QuestHandler) evaluateFinishOutcome(user *store.UserState, questId int3
 		}
 	}
 
-	if isReplay && questDef.QuestReplayFlowRewardGroupId > 0 {
+	if isReplay && replayFlowRewardDue(user.QuestReplayFlowRewardGroups, questDef.QuestReplayFlowRewardGroupId) {
 		for _, reward := range h.ReplayFlowRewardsByGroupId[questDef.QuestReplayFlowRewardGroupId] {
 			outcome.ReplayFlowFirstClearRewards = append(outcome.ReplayFlowFirstClearRewards, RewardGrant{
 				PossessionType: model.PossessionType(reward.PossessionType),
@@ -172,16 +181,16 @@ func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGra
 
 func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef masterdata.EntityMQuest, target campaign.QuestTarget, userDeckNumber int32, nowMillis int64) []RewardGrant {
 	var drops []RewardGrant
-	var dropRate campaign.DropRateMul
+	var bonus campaign.DropBonus
 	if h.Campaigns != nil {
-		dropRate = h.Campaigns.QuestDropRate(target, h.campaignFilter(user, nowMillis))
+		bonus = h.Campaigns.QuestDropBonus(target, h.campaignFilter(user, nowMillis), user.ImportantItems)
 	}
 	if questDef.QuestPickupRewardGroupId != 0 {
 		dropIds := h.PickupRewardIdsByGroupId[questDef.QuestPickupRewardGroupId]
 		ssRareRows := h.countSSRarePartsRows(dropIds)
 		for _, dropId := range dropIds {
 			if bdr, ok := h.BattleDropRewardById[dropId]; ok {
-				count := dropRate.Apply(bdr.Count)
+				count := bonus.ForDrop(model.PossessionType(bdr.PossessionType), bdr.PossessionId).Apply(bdr.Count)
 				if model.PossessionType(bdr.PossessionType) != model.PossessionTypeParts {
 					drops = append(drops, RewardGrant{
 						PossessionType: model.PossessionType(bdr.PossessionType),

@@ -48,6 +48,10 @@ type UserState struct {
 	SideStoryActiveProgress SideStoryActiveProgress
 	QuestLimitContentStatus map[int32]QuestLimitContentStatus
 
+	QuestReplayFlowRewardGroups map[int32]QuestReplayFlowRewardGroup
+	QuestSceneChoices           map[int32]QuestSceneChoice
+	QuestSceneChoiceHistories   map[int32]QuestSceneChoiceHistory
+
 	BigHuntProgress          BigHuntProgress
 	BigHuntMaxScores         map[int32]BigHuntMaxScore
 	BigHuntStatuses          map[int32]BigHuntStatus
@@ -175,6 +179,15 @@ func (u *UserState) EnsureMaps() {
 	}
 	if u.QuestLimitContentStatus == nil {
 		u.QuestLimitContentStatus = make(map[int32]QuestLimitContentStatus)
+	}
+	if u.QuestReplayFlowRewardGroups == nil {
+		u.QuestReplayFlowRewardGroups = make(map[int32]QuestReplayFlowRewardGroup)
+	}
+	if u.QuestSceneChoices == nil {
+		u.QuestSceneChoices = make(map[int32]QuestSceneChoice)
+	}
+	if u.QuestSceneChoiceHistories == nil {
+		u.QuestSceneChoiceHistories = make(map[int32]QuestSceneChoiceHistory)
 	}
 	if u.BigHuntMaxScores == nil {
 		u.BigHuntMaxScores = make(map[int32]BigHuntMaxScore)
@@ -650,6 +663,21 @@ type QuestLimitContentStatus struct {
 	LimitContentQuestStatusType int32
 	EventQuestChapterId         int32
 	LatestVersion               int64
+}
+
+type QuestReplayFlowRewardGroup struct {
+	ReceiveDatetime int64
+	LatestVersion   int64
+}
+
+type QuestSceneChoice struct {
+	QuestSceneChoiceEffectId int32
+	LatestVersion            int64
+}
+
+type QuestSceneChoiceHistory struct {
+	ChoiceDatetime int64
+	LatestVersion  int64
 }
 
 type BigHuntProgress struct {

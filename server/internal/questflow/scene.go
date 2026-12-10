@@ -11,6 +11,7 @@ import (
 	"log"
 
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
@@ -143,6 +144,36 @@ func (h *QuestHandler) getChapterLastSceneId(questId int32) int32 {
 		return id
 	}
 	return h.getLastMainFlowSceneId(questId)
+}
+
+func (h *QuestHandler) HandleSceneChoice(user *store.UserState, questSceneId int32, flowType model.QuestFlowType, choiceNumber int32, nowMillis int64) bool {
+	effectId, ok := h.SceneChoiceEffectIdByKey[masterdata.SceneChoiceKey{
+		QuestSceneId:  questSceneId,
+		QuestFlowType: flowType,
+		ChoiceNumber:  choiceNumber,
+	}]
+	if !ok {
+		return false
+	}
+	groupingId, ok := h.SceneChoiceGroupingIdByEffectId[effectId]
+	if !ok {
+		return false
+	}
+
+	user.QuestSceneChoices[groupingId] = store.QuestSceneChoice{
+		QuestSceneChoiceEffectId: effectId,
+		LatestVersion:            nowMillis,
+	}
+	if _, chosen := user.QuestSceneChoiceHistories[effectId]; !chosen {
+		user.QuestSceneChoiceHistories[effectId] = store.QuestSceneChoiceHistory{
+			ChoiceDatetime: nowMillis,
+			LatestVersion:  nowMillis,
+		}
+	}
+
+	log.Printf("[HandleSceneChoice] sceneId=%d flowType=%s choice=%d effectId=%d groupingId=%d", questSceneId, flowType, choiceNumber, effectId, groupingId)
+
+	return true
 }
 
 func (h *QuestHandler) HandleReplayFlowSceneProgress(user *store.UserState, questSceneId int32, nowMillis int64) {

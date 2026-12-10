@@ -8,9 +8,10 @@ import (
 
 func (h *QuestHandler) targetForMain(questId int32) campaign.QuestTarget {
 	return campaign.QuestTarget{
-		QuestId:   questId,
-		QuestType: campaign.QuestTypeMainQuest,
-		ChapterId: h.MainQuestChapterIdByQuestId[questId],
+		QuestId:        questId,
+		QuestType:      campaign.QuestTypeMainQuest,
+		ChapterId:      h.MainQuestChapterIdByQuestId[questId],
+		DifficultyType: h.MainQuestDifficultyByQuestId[questId],
 	}
 }
 
@@ -74,6 +75,18 @@ func (h *QuestHandler) appendBonusDrops(user *store.UserState, drops []RewardGra
 		})
 	}
 	return drops
+}
+
+// The daily Subjugation reward is scaled by the owned important item effects only; the campaigns never applied to it.
+func (h *QuestHandler) ScaleBigHuntReward(user *store.UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) int32 {
+	if h.Campaigns == nil {
+		return count
+	}
+
+	target := campaign.QuestTarget{QuestType: campaign.QuestTypeBigHunt}
+	bonus := h.Campaigns.OwnedDropBonus(target, h.campaignFilter(user, nowMillis), user.ImportantItems)
+
+	return bonus.ForDrop(possessionType, possessionId).Apply(count)
 }
 
 func (h *QuestHandler) registerBeginnerCampaign(user *store.UserState, clearedQuestId int32, nowMillis int64) {

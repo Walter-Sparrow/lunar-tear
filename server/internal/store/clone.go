@@ -71,6 +71,9 @@ func CloneUserState(u UserState) UserState {
 	out.Battle = u.Battle
 	out.SideStoryQuests = maps.Clone(u.SideStoryQuests)
 	out.QuestLimitContentStatus = maps.Clone(u.QuestLimitContentStatus)
+	out.QuestReplayFlowRewardGroups = maps.Clone(u.QuestReplayFlowRewardGroups)
+	out.QuestSceneChoices = maps.Clone(u.QuestSceneChoices)
+	out.QuestSceneChoiceHistories = maps.Clone(u.QuestSceneChoiceHistories)
 	out.BigHuntMaxScores = maps.Clone(u.BigHuntMaxScores)
 	out.BigHuntStatuses = maps.Clone(u.BigHuntStatuses)
 	out.BigHuntScheduleMaxScores = maps.Clone(u.BigHuntScheduleMaxScores)

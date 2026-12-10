@@ -8,10 +8,11 @@ import (
 )
 
 type Catalog struct {
-	enhance  []enhanceRow
-	quest    []questRow
-	beginner []masterdata.EntityMBeginnerCampaign
-	comeback []masterdata.EntityMComebackCampaign
+	enhance   []enhanceRow
+	quest     []questRow
+	itemDrops []itemDropEffect
+	beginner  []masterdata.EntityMBeginnerCampaign
+	comeback  []masterdata.EntityMComebackCampaign
 }
 
 type enhanceRow struct {
@@ -52,6 +53,10 @@ func Load() (*Catalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quest campaigns: %w", err)
 	}
+	itemDrops, err := loadItemDropEffects()
+	if err != nil {
+		return nil, fmt.Errorf("load important item drop effects: %w", err)
+	}
 	beginner, err := utils.ReadTable[masterdata.EntityMBeginnerCampaign]("m_beginner_campaign")
 	if err != nil {
 		return nil, fmt.Errorf("load beginner campaigns: %w", err)
@@ -60,7 +65,7 @@ func Load() (*Catalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load comeback campaigns: %w", err)
 	}
-	return &Catalog{enhance: enhance, quest: quest, beginner: beginner, comeback: comeback}, nil
+	return &Catalog{enhance: enhance, quest: quest, itemDrops: itemDrops, beginner: beginner, comeback: comeback}, nil
 }
 
 func (c *Catalog) EnhanceCount() int { return len(c.enhance) }

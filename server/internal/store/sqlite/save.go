@@ -553,6 +553,24 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 			return err
 		}
 	}
+	for id, v := range u.QuestReplayFlowRewardGroups {
+		if err := exec(`INSERT INTO user_quest_replay_flow_reward_groups (user_id, quest_replay_flow_reward_group_id, receive_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, id, v.ReceiveDatetime, v.LatestVersion); err != nil {
+			return err
+		}
+	}
+	for id, v := range u.QuestSceneChoices {
+		if err := exec(`INSERT INTO user_quest_scene_choices (user_id, quest_scene_choice_grouping_id, quest_scene_choice_effect_id, latest_version) VALUES (?,?,?,?)`,
+			uid, id, v.QuestSceneChoiceEffectId, v.LatestVersion); err != nil {
+			return err
+		}
+	}
+	for id, v := range u.QuestSceneChoiceHistories {
+		if err := exec(`INSERT INTO user_quest_scene_choice_histories (user_id, quest_scene_choice_effect_id, choice_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, id, v.ChoiceDatetime, v.LatestVersion); err != nil {
+			return err
+		}
+	}
 	for id, v := range u.BigHuntMaxScores {
 		if err := exec(`INSERT INTO user_big_hunt_max_scores (user_id, big_hunt_boss_id, max_score, max_score_update_datetime, latest_version) VALUES (?,?,?,?,?)`,
 			uid, id, v.MaxScore, v.MaxScoreUpdateDatetime, v.LatestVersion); err != nil {
@@ -1369,6 +1387,24 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 		}
 	}
 
+	if err := diffMapInt32(tx, uid, before.QuestReplayFlowRewardGroups, after.QuestReplayFlowRewardGroups, "user_quest_replay_flow_reward_groups", "quest_replay_flow_reward_group_id",
+		func(v store.QuestReplayFlowRewardGroup) []any {
+			return []any{0, v.ReceiveDatetime, v.LatestVersion}
+		}, "quest_replay_flow_reward_group_id, receive_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.QuestSceneChoices, after.QuestSceneChoices, "user_quest_scene_choices", "quest_scene_choice_grouping_id",
+		func(v store.QuestSceneChoice) []any {
+			return []any{0, v.QuestSceneChoiceEffectId, v.LatestVersion}
+		}, "quest_scene_choice_grouping_id, quest_scene_choice_effect_id, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.QuestSceneChoiceHistories, after.QuestSceneChoiceHistories, "user_quest_scene_choice_histories", "quest_scene_choice_effect_id",
+		func(v store.QuestSceneChoiceHistory) []any {
+			return []any{0, v.ChoiceDatetime, v.LatestVersion}
+		}, "quest_scene_choice_effect_id, choice_datetime, latest_version"); err != nil {
+		return err
+	}
 	if err := diffMapInt32(tx, uid, before.BigHuntMaxScores, after.BigHuntMaxScores, "user_big_hunt_max_scores", "big_hunt_boss_id",
 		func(v store.BigHuntMaxScore) []any {
 			return []any{0, v.MaxScore, v.MaxScoreUpdateDatetime, v.LatestVersion}

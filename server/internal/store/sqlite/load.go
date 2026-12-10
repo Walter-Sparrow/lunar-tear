@@ -96,6 +96,9 @@ func initMaps(u *store.UserState) {
 	u.AutoSaleSettings = make(map[int32]store.AutoSaleSettingState)
 	u.SideStoryQuests = make(map[int32]store.SideStoryQuestProgress)
 	u.QuestLimitContentStatus = make(map[int32]store.QuestLimitContentStatus)
+	u.QuestReplayFlowRewardGroups = make(map[int32]store.QuestReplayFlowRewardGroup)
+	u.QuestSceneChoices = make(map[int32]store.QuestSceneChoice)
+	u.QuestSceneChoiceHistories = make(map[int32]store.QuestSceneChoiceHistory)
 	u.BigHuntMaxScores = make(map[int32]store.BigHuntMaxScore)
 	u.BigHuntStatuses = make(map[int32]store.BigHuntStatus)
 	u.BigHuntScheduleMaxScores = make(map[store.BigHuntScheduleScoreKey]store.BigHuntScheduleMaxScore)
@@ -747,6 +750,30 @@ func loadMapTables(l *userLoader, u *store.UserState) {
 			&iu, &v.LatestVersion)
 		v.IsUnlocked = iu != 0
 		u.Gimmick.Unlocks[v.Key] = v
+	})
+
+	l.rows("user_quest_replay_flow_reward_groups", `SELECT quest_replay_flow_reward_group_id, receive_datetime, latest_version
+		FROM user_quest_replay_flow_reward_groups WHERE user_id=?`, func(rows *rowScan) {
+		var id int32
+		var v store.QuestReplayFlowRewardGroup
+		rows.Scan(&id, &v.ReceiveDatetime, &v.LatestVersion)
+		u.QuestReplayFlowRewardGroups[id] = v
+	})
+
+	l.rows("user_quest_scene_choices", `SELECT quest_scene_choice_grouping_id, quest_scene_choice_effect_id, latest_version
+		FROM user_quest_scene_choices WHERE user_id=?`, func(rows *rowScan) {
+		var id int32
+		var v store.QuestSceneChoice
+		rows.Scan(&id, &v.QuestSceneChoiceEffectId, &v.LatestVersion)
+		u.QuestSceneChoices[id] = v
+	})
+
+	l.rows("user_quest_scene_choice_histories", `SELECT quest_scene_choice_effect_id, choice_datetime, latest_version
+		FROM user_quest_scene_choice_histories WHERE user_id=?`, func(rows *rowScan) {
+		var id int32
+		var v store.QuestSceneChoiceHistory
+		rows.Scan(&id, &v.ChoiceDatetime, &v.LatestVersion)
+		u.QuestSceneChoiceHistories[id] = v
 	})
 
 	l.rows("user_big_hunt_max_scores", `SELECT big_hunt_boss_id, max_score, max_score_update_datetime, latest_version

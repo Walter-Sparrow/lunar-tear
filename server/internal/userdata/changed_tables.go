@@ -222,6 +222,15 @@ func ChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualStruct(before.QuestLimitContentStatus, after.QuestLimitContentStatus) {
 		add("IUserQuestLimitContentStatus")
 	}
+	if !mapsEqualStruct(before.QuestReplayFlowRewardGroups, after.QuestReplayFlowRewardGroups) {
+		add("IUserQuestReplayFlowRewardGroup")
+	}
+	if !mapsEqualStruct(before.QuestSceneChoices, after.QuestSceneChoices) {
+		add("IUserQuestSceneChoice")
+	}
+	if !mapsEqualStruct(before.QuestSceneChoiceHistories, after.QuestSceneChoiceHistories) {
+		add("IUserQuestSceneChoiceHistory")
+	}
 	if !mapsEqualSimple(before.NaviCutInPlayed, after.NaviCutInPlayed) {
 		add("IUserNaviCutIn")
 	}
@@ -494,6 +503,12 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "mainQuestSeasonId", "mainQuestRouteId"}
 	case "IUserQuestLimitContentStatus":
 		return []string{"userId", "questId"}
+	case "IUserQuestReplayFlowRewardGroup":
+		return []string{"userId", "questReplayFlowRewardGroupId"}
+	case "IUserQuestSceneChoice":
+		return []string{"userId", "questSceneChoiceGroupingId"}
+	case "IUserQuestSceneChoiceHistory":
+		return []string{"userId", "questSceneChoiceEffectId"}
 	case "IUserBigHuntMaxScore":
 		return []string{"userId", "bigHuntBossId"}
 	case "IUserBigHuntStatus":

@@ -184,11 +184,13 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 			rewardGroupId := catalog.ResolveActiveScoreRewardGroupId(
 				bossQuest.BigHuntScoreRewardGroupScheduleId, nowMillis)
 			for _, item := range catalog.CollectReachedTierRewards(rewardGroupId, userScore) {
-				engine.Granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
+				possessionType := model.PossessionType(item.PossessionType)
+				count := engine.ScaleBigHuntReward(user, possessionType, item.PossessionId, item.Count, nowMillis)
+				engine.Granter.GrantFull(user, possessionType, item.PossessionId, count, nowMillis)
 				scoreRewards = append(scoreRewards, &pb.BigHuntReward{
 					PossessionType: item.PossessionType,
 					PossessionId:   item.PossessionId,
-					Count:          item.Count,
+					Count:          count,
 				})
 			}
 		}
@@ -267,10 +269,6 @@ func (s *BigHuntServiceServer) RestartBigHuntQuest(ctx context.Context, req *pb.
 		user.BigHuntProgress.CurrentQuestSceneId = 0
 		user.BigHuntProgress.LatestVersion = nowMillis
 
-		if !user.BigHuntProgress.IsDryRun {
-			recordBigHuntAttempts(user, req.BigHuntBossQuestId, 1, nowMillis)
-		}
-
 		battleBinary = user.BigHuntBattleBinary
 		deckNumber = user.BigHuntDeckNumber
 	})
@@ -289,7 +287,8 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 
 	cat := s.holder.Get()
 	catalog := cat.BigHunt
-	granter := cat.QuestHandler.Granter
+	engine := cat.QuestHandler
+	granter := engine.Granter
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
@@ -320,11 +319,13 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 		items := catalog.CollectReachedTierRewards(rewardGroupId, maxScore)
 		for n := int32(0); n < req.SkipCount; n++ {
 			for _, item := range items {
-				granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
+				possessionType := model.PossessionType(item.PossessionType)
+				count := engine.ScaleBigHuntReward(user, possessionType, item.PossessionId, item.Count, nowMillis)
+				granter.GrantFull(user, possessionType, item.PossessionId, count, nowMillis)
 				scoreRewards = append(scoreRewards, &pb.BigHuntReward{
 					PossessionType: item.PossessionType,
 					PossessionId:   item.PossessionId,
-					Count:          item.Count,
+					Count:          count,
 				})
 			}
 		}

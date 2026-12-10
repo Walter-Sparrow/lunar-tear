@@ -99,4 +99,5 @@ type QuestTarget struct {
 	QuestType      QuestType
 	EventQuestType int32
 	ChapterId      int32
+	DifficultyType int32
 }

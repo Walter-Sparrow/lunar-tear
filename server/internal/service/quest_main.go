@@ -323,8 +323,24 @@ func (s *QuestServiceServer) SetRoute(ctx context.Context, req *pb.SetRouteReque
 }
 
 func (s *QuestServiceServer) SetQuestSceneChoice(ctx context.Context, req *pb.SetQuestSceneChoiceRequest) (*pb.SetQuestSceneChoiceResponse, error) {
-	log.Printf("[QuestService] SetQuestSceneChoice: questSceneId=%d choiceNumber=%d",
-		req.QuestSceneId, req.ChoiceNumber)
+	log.Printf("[QuestService] SetQuestSceneChoice: questSceneId=%d choiceNumber=%d questFlowType=%d",
+		req.QuestSceneId, req.ChoiceNumber, req.QuestFlowType)
+
+	engine := s.holder.Get().QuestHandler
+	userId := CurrentUserId(ctx, s.users, s.sessions)
+	nowMillis := gametime.NowMillis()
+
+	known := false
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		known = engine.HandleSceneChoice(user, req.QuestSceneId, model.QuestFlowType(req.QuestFlowType), req.ChoiceNumber, nowMillis)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("quest set quest scene choice: %w", err)
+	}
+	if !known {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
+
 	return &pb.SetQuestSceneChoiceResponse{}, nil
 }
 

@@ -1,6 +1,8 @@
 package userdata
 
 import (
+	"maps"
+	"slices"
 	"sort"
 
 	"lunar-tear/server/internal/model"
@@ -285,10 +287,47 @@ func init() {
 		})
 		return out
 	})
-	registerStatic(
-		"IUserEventQuestDailyGroupCompleteReward",
-		"IUserQuestReplayFlowRewardGroup",
-		"IUserQuestSceneChoice",
-		"IUserQuestSceneChoiceHistory",
-	)
+	register("IUserQuestReplayFlowRewardGroup", func(user store.UserState) string {
+		records := make([]map[string]any, 0, len(user.QuestReplayFlowRewardGroups))
+		for _, id := range slices.Sorted(maps.Keys(user.QuestReplayFlowRewardGroups)) {
+			row := user.QuestReplayFlowRewardGroups[id]
+			records = append(records, map[string]any{
+				"userId":                       user.UserId,
+				"questReplayFlowRewardGroupId": id,
+				"receiveDatetime":              row.ReceiveDatetime,
+				"latestVersion":                row.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(records...)
+		return s
+	})
+	register("IUserQuestSceneChoice", func(user store.UserState) string {
+		records := make([]map[string]any, 0, len(user.QuestSceneChoices))
+		for _, id := range slices.Sorted(maps.Keys(user.QuestSceneChoices)) {
+			row := user.QuestSceneChoices[id]
+			records = append(records, map[string]any{
+				"userId":                     user.UserId,
+				"questSceneChoiceGroupingId": id,
+				"questSceneChoiceEffectId":   row.QuestSceneChoiceEffectId,
+				"latestVersion":              row.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(records...)
+		return s
+	})
+	register("IUserQuestSceneChoiceHistory", func(user store.UserState) string {
+		records := make([]map[string]any, 0, len(user.QuestSceneChoiceHistories))
+		for _, id := range slices.Sorted(maps.Keys(user.QuestSceneChoiceHistories)) {
+			row := user.QuestSceneChoiceHistories[id]
+			records = append(records, map[string]any{
+				"userId":                   user.UserId,
+				"questSceneChoiceEffectId": id,
+				"choiceDatetime":           row.ChoiceDatetime,
+				"latestVersion":            row.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(records...)
+		return s
+	})
+	registerStatic("IUserEventQuestDailyGroupCompleteReward")
 }
