@@ -15,6 +15,7 @@ func main() {
 	dbPath := flag.String("db", "db/game.db", "SQLite database path")
 	snapshotPath := flag.String("snapshot", "", "Path to JSON snapshot file (required)")
 	userUuid := flag.String("uuid", "", "UUID to assign to the imported user (must match the client's UUID)")
+	yes := flag.Bool("yes", false, "Replace the user when its user_id already exists in the database")
 	flag.Parse()
 
 	if *snapshotPath == "" {
@@ -45,6 +46,18 @@ func main() {
 		log.Fatalf("open database: %v", err)
 	}
 	defer db.Close()
+
+	existing, err := database.FindUsers(db, "user_id", u.UserId)
+	if err != nil {
+		log.Fatalf("look up user %d: %v", u.UserId, err)
+	}
+	for _, e := range existing {
+		log.Printf("replacing: %s", e)
+		log.Printf("with:      user_id=%d name=%q level=%d uuid=%s", u.UserId, u.Profile.Name, u.Status.Level, u.Uuid)
+	}
+	if len(existing) > 0 && !*yes {
+		log.Fatalf("user %d already exists; nothing changed, pass --yes to replace it", u.UserId)
+	}
 
 	userStore := sqlite.New(db, nil)
 

@@ -61,13 +61,22 @@ func (s *SQLiteStore) GetPlayerIds(userIds []int64) (map[int64]int64, error) {
 }
 
 // ImportUser replaces all data for u.UserId in the database with the
-// contents of u.  Any pre-existing rows for that user are deleted first.
+// contents of u.  Any pre-existing rows for that user are deleted first;
+// the linked facebook_id is kept.
 func (s *SQLiteStore) ImportUser(u *store.UserState) error {
+	defer s.userLocks.lock(u.UserId)()
+
 	return inTx(s.db, func(tx *sql.Tx) error { return replaceUser(tx, u) })
 }
 
 func replaceUser(tx *sql.Tx, u *store.UserState) error {
 	uid := u.UserId
+
+	var facebookId sql.NullInt64
+	err := tx.QueryRow(`SELECT facebook_id FROM users WHERE user_id = ?`, uid).Scan(&facebookId)
+	if err != nil && err != sql.ErrNoRows {
+		return fmt.Errorf("read facebook_id: %w", err)
+	}
 
 	if err := database.DeleteUser(tx, uid); err != nil {
 		return err
@@ -75,11 +84,11 @@ func replaceUser(tx *sql.Tx, u *store.UserState) error {
 
 	if _, err := tx.Exec(`INSERT INTO users (user_id, uuid, player_id, os_type, platform_type,
 		user_restriction_type, register_datetime, game_start_datetime, latest_version,
-		birth_year, birth_month, backup_token, charge_money_this_month)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		birth_year, birth_month, backup_token, charge_money_this_month, facebook_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		uid, u.Uuid, u.PlayerId, u.OsType, u.PlatformType, u.UserRestrictionType,
 		u.RegisterDatetime, u.GameStartDatetime, u.LatestVersion,
-		u.BirthYear, u.BirthMonth, u.BackupToken, u.ChargeMoneyThisMonth); err != nil {
+		u.BirthYear, u.BirthMonth, u.BackupToken, u.ChargeMoneyThisMonth, facebookId); err != nil {
 		return fmt.Errorf("insert user: %w", err)
 	}
 
@@ -126,7 +135,10 @@ func (s *SQLiteStore) UpdateUUID(userId int64, newUuid string) error {
 	return nil
 }
 
+// mutate must not call UpdateUser or ImportUser for the same user: the per-user lock is not reentrant.
 func (s *SQLiteStore) UpdateUser(userId int64, mutate func(*store.UserState)) (store.UserState, error) {
+	defer s.userLocks.lock(userId)()
+
 	before, err := s.LoadUser(userId)
 	if err != nil {
 		return store.UserState{}, err

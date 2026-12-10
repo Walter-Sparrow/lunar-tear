@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
+
+	"lunar-tear/server/internal/database"
 )
 
 const (
@@ -93,7 +96,7 @@ func confirmOverwrite(chosen string) bool {
 		Description(fmt.Sprintf(
 			"This will REPLACE db/game.db with %s.\n"+
 				"Any progress since that backup will be lost.\n"+
-				"(A fresh backup will be taken on the next ./wizard launch.)",
+				"The current db/game.db is backed up to db/backups first.",
 			chosen)).
 		Affirmative("Yes, restore").
 		Negative("Cancel").
@@ -109,27 +112,77 @@ func doRestore(chosen string) error {
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%s no longer exists", src)
 	}
-	if err := copyFile(src, gameDBPath); err != nil {
+
+	if _, err := os.Stat(gameDBPath); err == nil {
+		if err := database.RequireIdle(gameDBPath); err != nil {
+			return fmt.Errorf("%s is open, stop the server and the wizard first: %w", gameDBPath, err)
+		}
+		if err := backupCurrent(); err != nil {
+			return err
+		}
+	}
+
+	if err := replaceFile(src, gameDBPath); err != nil {
 		return err
 	}
-	_ = os.Remove(gameDBPath + "-wal")
-	_ = os.Remove(gameDBPath + "-shm")
+
 	return nil
 }
 
-func copyFile(src, dst string) error {
+func backupCurrent() error {
+	dest := filepath.Join(backupDir, "game.db."+time.Now().UTC().Format("20060102T150405Z")+backupSuffix)
+
+	db, err := database.Open(gameDBPath)
+	if err != nil {
+		return fmt.Errorf("open current database: %w", err)
+	}
+	defer db.Close()
+
+	if err := database.Backup(db, dest); err != nil {
+		return fmt.Errorf("back up current database: %w", err)
+	}
+	fmt.Printf("  current database saved to %s\n", dest)
+
+	return nil
+}
+
+// The copy lands in a temp file beside the target and is renamed over it, so an interrupted
+// restore leaves the old database intact.
+func replaceFile(src, dst string) error {
+	if err := os.Remove(dst + "-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Remove(dst + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), filepath.Base(dst)+".restore-*")
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-	if _, err := io.Copy(out, in); err != nil {
+	defer os.Remove(tmp.Name())
+
+	if _, err := io.Copy(tmp, in); err != nil {
+		tmp.Close()
 		return err
 	}
-	return out.Sync()
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+
+	return os.Rename(tmp.Name(), dst)
 }

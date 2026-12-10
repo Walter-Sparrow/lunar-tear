@@ -412,6 +412,10 @@ func (s *UserServiceServer) TransferUserByFacebook(ctx context.Context, req *pb.
 		return nil, fmt.Errorf("update uuid: %w", err)
 	}
 
+	if err := s.sessions.DeleteOtherSessions(userId, req.Uuid); err != nil {
+		return nil, fmt.Errorf("end previous device sessions: %w", err)
+	}
+
 	log.Printf("[UserService] transferred facebook_id=%d -> user_id=%d with new uuid=%s", fbId, userId, req.Uuid)
 
 	return &pb.TransferUserByFacebookResponse{

@@ -7,7 +7,10 @@ import (
 	"lunar-tear/server/internal/model"
 )
 
-var ErrNotFound = errors.New("store: not found")
+var (
+	ErrNotFound       = errors.New("store: not found")
+	ErrAlreadyClaimed = errors.New("store: already claimed")
+)
 
 type Clock func() time.Time
 
@@ -38,4 +41,5 @@ type UserCard struct {
 type SessionRepository interface {
 	CreateSession(uuid string, ttl time.Duration) (SessionState, error)
 	ResolveUserId(sessionKey string) (int64, error)
+	DeleteOtherSessions(userId int64, keepUuid string) error
 }

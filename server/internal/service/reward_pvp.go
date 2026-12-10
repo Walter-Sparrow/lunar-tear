@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -21,11 +22,10 @@ type arenaGift struct {
 }
 
 type arenaClaim struct {
-	gifts          []arenaGift
-	weeklyGrade    *pb.WeeklyGradeResult
-	weeklyRank     *pb.WeeklyRankResult
-	seasonRank     *pb.SeasonRankResult
-	claimedSeasons []int32
+	gifts       []arenaGift
+	weeklyGrade *pb.WeeklyGradeResult
+	weeklyRank  *pb.WeeklyRankResult
+	seasonRank  *pb.SeasonRankResult
 }
 
 func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.Empty) (*pb.ReceivePvpRewardResponse, error) {
@@ -37,52 +37,75 @@ func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.E
 		return nil, err
 	}
 
-	user, err := s.users.LoadUser(userId)
-	if err != nil {
-		return nil, fmt.Errorf("load user: %w", err)
-	}
-
 	seasonResults, err := s.arena.PvpUnclaimedSeasonResults(userId)
 	if err != nil {
 		return nil, fmt.Errorf("load unclaimed pvp seasons: %w", err)
 	}
 
-	markers := pvp.ClaimMarkers{
-		WeeklyVersion: user.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
-		SeasonId:      user.PvpStatus.LatestRewardReceivePvpSeasonId,
-	}
-	plan := pvp.PlanClaim(weeklyResultsOf(user), markers, state.cat.Pvp.Seasons, state.nowMillis)
-	if len(plan.Grant) == 0 && len(seasonResults) == 0 && plan.Markers == markers {
-		return &pb.ReceivePvpRewardResponse{}, nil
+	claimed, err := s.claimPvpSeasons(userId, seasonResults)
+	if err != nil {
+		return nil, err
 	}
 
-	claim := collectArenaClaim(user, plan, seasonResults, state)
+	var claim arenaClaim
+	var plan pvp.ClaimPlan
 	_, err = s.users.UpdateUser(userId, func(user *store.UserState) {
+		markers := pvp.ClaimMarkers{
+			WeeklyVersion: user.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
+			SeasonId:      user.PvpStatus.LatestRewardReceivePvpSeasonId,
+		}
+		plan = pvp.PlanClaim(weeklyResultsOf(*user), markers, state.cat.Pvp.Seasons, state.nowMillis)
+		claim = collectArenaClaim(*user, plan, claimed, state)
+
 		for _, gift := range claim.gifts {
 			addGift(user, gift.reward.PossessionType, gift.reward.PossessionId, gift.reward.Count, gift.giftTextId, state.nowMillis)
 		}
 
-		user.PvpStatus.LatestRewardReceivePvpWeeklyVersion = plan.Markers.WeeklyVersion
-		user.PvpStatus.LatestRewardReceivePvpSeasonId = plan.Markers.SeasonId
-		user.PvpStatus.LatestVersion = state.nowMillis
+		if len(plan.Grant) > 0 || len(claimed) > 0 || plan.Markers != markers {
+			user.PvpStatus.LatestRewardReceivePvpWeeklyVersion = plan.Markers.WeeklyVersion
+			user.PvpStatus.LatestRewardReceivePvpSeasonId = plan.Markers.SeasonId
+			user.PvpStatus.LatestVersion = state.nowMillis
+		}
 	})
 	if err != nil {
+		for _, result := range claimed {
+			log.Printf("[RewardService] ReceivePvpReward: userId=%d season %d marked claimed but gifts were not stored: %v", userId, result.SeasonId, err)
+		}
+
 		return nil, fmt.Errorf("store pvp rewards: %w", err)
 	}
 
-	for _, seasonId := range claim.claimedSeasons {
-		if err := s.arena.ClaimPvpSeasonResult(userId, seasonId); err != nil {
-			return nil, fmt.Errorf("claim pvp season %d: %w", seasonId, err)
-		}
-	}
-
-	log.Printf("[RewardService] ReceivePvpReward: userId=%d weeks=%d seasons=%d gifts=%d", userId, len(plan.Grant), len(claim.claimedSeasons), len(claim.gifts))
+	log.Printf("[RewardService] ReceivePvpReward: userId=%d weeks=%d seasons=%d gifts=%d", userId, len(plan.Grant), len(claimed), len(claim.gifts))
 
 	return &pb.ReceivePvpRewardResponse{
 		WeeklyGradeResult: claim.weeklyGrade,
 		WeeklyRankResult:  claim.weeklyRank,
 		SeasonRankResult:  claim.seasonRank,
 	}, nil
+}
+
+// Seasons are marked claimed before their gifts are stored: a failure in between loses
+// those gifts, where the reverse order would let a retry or an overlapping claim grant them twice.
+func (s *RewardServiceServer) claimPvpSeasons(userId int64, results []store.PvpSeasonResult) ([]store.PvpSeasonResult, error) {
+	var claimed []store.PvpSeasonResult
+
+	for _, result := range results {
+		err := s.arena.ClaimPvpSeasonResult(userId, result.SeasonId)
+		if errors.Is(err, store.ErrAlreadyClaimed) {
+			continue
+		}
+		if err != nil {
+			for _, done := range claimed {
+				log.Printf("[RewardService] ReceivePvpReward: userId=%d season %d marked claimed but gifts were not stored", userId, done.SeasonId)
+			}
+
+			return nil, fmt.Errorf("claim pvp season %d: %w", result.SeasonId, err)
+		}
+
+		claimed = append(claimed, result)
+	}
+
+	return claimed, nil
 }
 
 func weeklyResultsOf(user store.UserState) []pvp.WeeklyResult {
@@ -108,8 +131,6 @@ func collectArenaClaim(user store.UserState, plan pvp.ClaimPlan, seasonResults [
 
 	slices.SortFunc(seasonResults, func(a, b store.PvpSeasonResult) int { return int(a.SeasonId - b.SeasonId) })
 	for _, result := range seasonResults {
-		claim.claimedSeasons = append(claim.claimedSeasons, result.SeasonId)
-
 		season, ok := pvp.SeasonById(state.cat.Pvp.Seasons, result.SeasonId)
 		if !ok {
 			continue

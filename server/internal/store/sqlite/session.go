@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"time"
@@ -23,12 +24,21 @@ func (s *SQLiteStore) CreateSession(uuid string, ttl time.Duration) (store.Sessi
 	sessionKey := hex.EncodeToString(keyBytes)
 	expireAt := now.Add(ttl)
 
-	_, err = s.db.Exec(
-		`INSERT INTO sessions (session_key, user_id, uuid, expire_at) VALUES (?, ?, ?, ?)`,
-		sessionKey, userId, uuid, expireAt.Format(time.RFC3339Nano),
-	)
+	err = inTx(s.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ? AND julianday(expire_at) < julianday(?)`,
+			userId, now.Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("delete expired sessions: %w", err)
+		}
+
+		if _, err := tx.Exec(`INSERT INTO sessions (session_key, user_id, uuid, expire_at) VALUES (?, ?, ?, ?)`,
+			sessionKey, userId, uuid, expireAt.Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("insert session: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return store.SessionState{}, fmt.Errorf("insert session: %w", err)
+		return store.SessionState{}, err
 	}
 
 	return store.SessionState{
@@ -58,4 +68,12 @@ func (s *SQLiteStore) ResolveUserId(sessionKey string) (int64, error) {
 	}
 
 	return userId, nil
+}
+
+func (s *SQLiteStore) DeleteOtherSessions(userId int64, keepUuid string) error {
+	if _, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND uuid != ?`, userId, keepUuid); err != nil {
+		return fmt.Errorf("delete other sessions: %w", err)
+	}
+
+	return nil
 }
