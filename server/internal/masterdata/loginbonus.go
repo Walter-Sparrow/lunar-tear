@@ -1,7 +1,7 @@
 package masterdata
 
 import (
-	"log"
+	"fmt"
 	"sort"
 
 	"lunar-tear/server/internal/utils"
@@ -46,15 +46,15 @@ func (c *LoginBonusCatalog) TotalPageCount(loginBonusId int32) int32 {
 	return c.totalPages[loginBonusId]
 }
 
-func LoadLoginBonusCatalog() *LoginBonusCatalog {
+func LoadLoginBonusCatalog() (*LoginBonusCatalog, error) {
 	stamps, err := utils.ReadTable[EntityMLoginBonusStamp]("m_login_bonus_stamp")
 	if err != nil {
-		log.Fatalf("load login bonus stamp table: %v", err)
+		return nil, fmt.Errorf("load login bonus stamp table: %w", err)
 	}
 
 	bonuses, err := utils.ReadTable[EntityMLoginBonus]("m_login_bonus")
 	if err != nil {
-		log.Fatalf("load login bonus table: %v", err)
+		return nil, fmt.Errorf("load login bonus table: %w", err)
 	}
 
 	cat := &LoginBonusCatalog{
@@ -87,5 +87,5 @@ func LoadLoginBonusCatalog() *LoginBonusCatalog {
 		})
 	}
 
-	return cat
+	return cat, nil
 }

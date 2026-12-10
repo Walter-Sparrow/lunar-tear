@@ -9,15 +9,18 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"sync/atomic"
 
 	"github.com/pierrec/lz4/v4"
 	"github.com/vmihailenco/msgpack/v5"
 )
 
-var (
+type Data struct {
 	tables map[string][]byte
 	stamp  uint64
-)
+}
+
+var current atomic.Pointer[Data]
 
 const (
 	aesKeyHex  = "36436230313332314545356536624265"
@@ -25,48 +28,63 @@ const (
 	lz4ExtCode = int8(99)
 )
 
-func Init(binPath string) error {
+func Load(binPath string) (*Data, error) {
 	encrypted, err := os.ReadFile(binPath)
 	if err != nil {
-		return fmt.Errorf("read bin.e: %w", err)
+		return nil, fmt.Errorf("read bin.e: %w", err)
 	}
 
 	digest := sha256.Sum256(encrypted)
 
 	decrypted, err := decrypt(encrypted)
 	if err != nil {
-		return fmt.Errorf("decrypt: %w", err)
+		return nil, fmt.Errorf("decrypt: %w", err)
 	}
 
 	toc, dataBlob, err := parseHeader(decrypted)
 	if err != nil {
-		return fmt.Errorf("parse header: %w", err)
+		return nil, fmt.Errorf("parse header: %w", err)
 	}
 
-	stamp = binary.BigEndian.Uint64(digest[:8])
-	tables = make(map[string][]byte, len(toc))
+	tables := make(map[string][]byte, len(toc))
 	for name, offLen := range toc {
 		off := offLen[0]
 		length := offLen[1]
-		if off+length > len(dataBlob) {
-			return fmt.Errorf("table %q: offset %d + length %d exceeds data blob size %d", name, off, length, len(dataBlob))
+		if off < 0 || length < 0 || off+length > len(dataBlob) {
+			return nil, fmt.Errorf("table %q: offset %d + length %d exceeds data blob size %d", name, off, length, len(dataBlob))
 		}
 		tables[name] = dataBlob[off : off+length]
 	}
 
-	return nil
+	return &Data{tables: tables, stamp: binary.BigEndian.Uint64(digest[:8])}, nil
+}
+
+func Activate(d *Data) *Data {
+	return current.Swap(d)
 }
 
 func Stamp() uint64 {
-	return stamp
+	d := current.Load()
+	if d == nil {
+		return 0
+	}
+	return d.stamp
 }
 
 func TableCount() int {
-	return len(tables)
+	d := current.Load()
+	if d == nil {
+		return 0
+	}
+	return len(d.tables)
 }
 
 func TableBytes(key string) ([]byte, bool) {
-	b, ok := tables[key]
+	d := current.Load()
+	if d == nil {
+		return nil, false
+	}
+	b, ok := d.tables[key]
 	return b, ok
 }
 

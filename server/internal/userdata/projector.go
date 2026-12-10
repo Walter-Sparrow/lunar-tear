@@ -2,7 +2,9 @@ package userdata
 
 import (
 	"sort"
+	"sync/atomic"
 
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/store"
 )
@@ -11,10 +13,43 @@ type Projector func(user store.UserState) string
 
 var projectors = make(map[string]Projector)
 
-var questHandler *questflow.QuestHandler
+// Built from one master data load and published whole, so a reload swaps it atomically.
+type MasterRefs struct {
+	questHandler           *questflow.QuestHandler
+	costumeBonus           *masterdata.CostumeBonusCatalog
+	labyrinth              *masterdata.LabyrinthCatalog
+	webviewPanelMission    *masterdata.WebviewPanelMissionCatalog
+	hiddenStory            masterdata.HiddenStoryRequirements
+	gimmickOrnamentRefs    map[int32][]masterdata.GimmickOrnamentRef
+	gimmickSequenceChains  map[int32][]int32
+	hiddenGimmickSequences map[int32]bool
+	gimmickSequenceRanks   map[int32]int
+	birdGimmicks           map[int32]bool
+}
 
-func SetQuestHandler(h *questflow.QuestHandler) {
-	questHandler = h
+var masterRefsPtr atomic.Pointer[MasterRefs]
+
+func NewMasterRefs(h *questflow.QuestHandler, costumeBonus *masterdata.CostumeBonusCatalog, labyrinth *masterdata.LabyrinthCatalog) *MasterRefs {
+	return &MasterRefs{
+		questHandler:           h,
+		costumeBonus:           costumeBonus,
+		labyrinth:              labyrinth,
+		webviewPanelMission:    masterdata.LoadWebviewPanelMissionCatalog(),
+		hiddenStory:            masterdata.LoadHiddenStoryRequirements(),
+		gimmickOrnamentRefs:    masterdata.LoadGimmickOrnamentRefs(),
+		gimmickSequenceChains:  masterdata.LoadGimmickSequenceChains(),
+		hiddenGimmickSequences: masterdata.LoadHiddenGimmickSequenceIDs(),
+		gimmickSequenceRanks:   masterdata.LoadGimmickSequenceRanks(),
+		birdGimmicks:           masterdata.LoadBirdGimmickIDs(),
+	}
+}
+
+func SetMasterRefs(r *MasterRefs) {
+	masterRefsPtr.Store(r)
+}
+
+func masterRefs() *MasterRefs {
+	return masterRefsPtr.Load()
 }
 
 func register(tableName string, fn Projector) {

@@ -1,6 +1,8 @@
 package sqlite
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -14,7 +16,11 @@ func (s *SQLiteStore) CreateSession(uuid string, ttl time.Duration) (store.Sessi
 	}
 
 	now := s.clock()
-	sessionKey := fmt.Sprintf("session_%d_%d", userId, now.UnixNano())
+	keyBytes := make([]byte, 16)
+	if _, err := rand.Read(keyBytes); err != nil {
+		return store.SessionState{}, fmt.Errorf("generate session key: %w", err)
+	}
+	sessionKey := hex.EncodeToString(keyBytes)
 	expireAt := now.Add(ttl)
 
 	_, err = s.db.Exec(

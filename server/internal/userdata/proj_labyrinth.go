@@ -1,18 +1,13 @@
 package userdata
 
 import (
-	"sync"
-
-	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
-var labyrinthCatalog = sync.OnceValue(masterdata.LoadLabyrinthCatalog)
-
 func init() {
 	register("IUserEventQuestLabyrinthSeason", func(user store.UserState) string {
-		chapters := labyrinthCatalog().ChaptersByOrder
+		chapters := masterRefs().labyrinth.ChaptersByOrder
 		records := make([]map[string]any, 0, len(chapters))
 		for _, ch := range chapters {
 			if st, ok := user.LabyrinthSeasons[ch.EventQuestChapterId]; ok {
@@ -39,7 +34,7 @@ func init() {
 
 	register("IUserEventQuestLabyrinthStage", func(user store.UserState) string {
 		records := make([]map[string]any, 0)
-		for _, ch := range labyrinthCatalog().ChaptersByOrder {
+		for _, ch := range masterRefs().labyrinth.ChaptersByOrder {
 			for _, stageOrder := range ch.StageOrders {
 				key := store.LabyrinthStageKey{
 					EventQuestChapterId: ch.EventQuestChapterId,

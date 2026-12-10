@@ -1,6 +1,7 @@
 package masterdata
 
 import (
+	"fmt"
 	"log"
 	"sort"
 	"time"
@@ -174,10 +175,10 @@ func BigHuntWeeklyClaimable(statuses map[int64]store.BigHuntWeeklyStatus, weekly
 	return ok && !status.IsReceivedWeeklyReward
 }
 
-func LoadBigHuntCatalog() *BigHuntCatalog {
+func LoadBigHuntCatalog() (*BigHuntCatalog, error) {
 	bossQuestRows, err := utils.ReadTable[EntityMBigHuntBossQuest]("m_big_hunt_boss_quest")
 	if err != nil {
-		log.Fatalf("load big hunt boss quest table: %v", err)
+		return nil, fmt.Errorf("load big hunt boss quest table: %w", err)
 	}
 	bossQuestById := make(map[int32]BigHuntBossQuestRow, len(bossQuestRows))
 	for _, r := range bossQuestRows {
@@ -192,7 +193,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	questRows, err := utils.ReadTable[EntityMBigHuntQuest]("m_big_hunt_quest")
 	if err != nil {
-		log.Fatalf("load big hunt quest table: %v", err)
+		return nil, fmt.Errorf("load big hunt quest table: %w", err)
 	}
 	questById := make(map[int32]BigHuntQuestRow, len(questRows))
 	for _, r := range questRows {
@@ -205,7 +206,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	coeffRows, err := utils.ReadTable[EntityMBigHuntQuestScoreCoefficient]("m_big_hunt_quest_score_coefficient")
 	if err != nil {
-		log.Fatalf("load big hunt quest score coefficient table: %v", err)
+		return nil, fmt.Errorf("load big hunt quest score coefficient table: %w", err)
 	}
 	scoreCoefficients := make(map[int32]int32, len(coeffRows))
 	for _, r := range coeffRows {
@@ -214,7 +215,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	bossRows, err := utils.ReadTable[EntityMBigHuntBoss]("m_big_hunt_boss")
 	if err != nil {
-		log.Fatalf("load big hunt boss table: %v", err)
+		return nil, fmt.Errorf("load big hunt boss table: %w", err)
 	}
 	bossByBossId := make(map[int32]BigHuntBossRow, len(bossRows))
 	for _, r := range bossRows {
@@ -227,7 +228,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	gradeRows, err := utils.ReadTable[EntityMBigHuntBossGradeGroup]("m_big_hunt_boss_grade_group")
 	if err != nil {
-		log.Fatalf("load big hunt boss grade group table: %v", err)
+		return nil, fmt.Errorf("load big hunt boss grade group table: %w", err)
 	}
 	gradeThresholds := make(map[int32][]GradeThreshold)
 	for _, r := range gradeRows {
@@ -244,7 +245,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	scheduleRows, err := utils.ReadTable[EntityMBigHuntSchedule]("m_big_hunt_schedule")
 	if err != nil {
-		log.Fatalf("load big hunt schedule table: %v", err)
+		return nil, fmt.Errorf("load big hunt schedule table: %w", err)
 	}
 	nowMillis := time.Now().UnixMilli()
 	var activeScheduleId int32
@@ -262,7 +263,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	rewardSchedRows, err := utils.ReadTable[EntityMBigHuntScoreRewardGroupSchedule]("m_big_hunt_score_reward_group_schedule")
 	if err != nil {
-		log.Fatalf("load big hunt score reward group schedule table: %v", err)
+		return nil, fmt.Errorf("load big hunt score reward group schedule table: %w", err)
 	}
 	scoreRewardSchedules := make(map[int32][]ScoreRewardScheduleEntry)
 	for _, r := range rewardSchedRows {
@@ -282,7 +283,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	rewardGroupRows, err := utils.ReadTable[EntityMBigHuntScoreRewardGroup]("m_big_hunt_score_reward_group")
 	if err != nil {
-		log.Fatalf("load big hunt score reward group table: %v", err)
+		return nil, fmt.Errorf("load big hunt score reward group table: %w", err)
 	}
 	scoreRewardThresholds := make(map[int32][]ScoreRewardThreshold)
 	for _, r := range rewardGroupRows {
@@ -302,7 +303,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	rewardItemRows, err := utils.ReadTable[EntityMBigHuntRewardGroup]("m_big_hunt_reward_group")
 	if err != nil {
-		log.Fatalf("load big hunt reward group table: %v", err)
+		return nil, fmt.Errorf("load big hunt reward group table: %w", err)
 	}
 	rewardItems := make(map[int32][]RewardItem)
 	for _, r := range rewardItemRows {
@@ -315,7 +316,7 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 
 	weeklySchedRows, err := utils.ReadTable[EntityMBigHuntWeeklyAttributeScoreRewardGroupSchedule]("m_big_hunt_weekly_attribute_score_reward_group_schedule")
 	if err != nil {
-		log.Fatalf("load big hunt weekly attribute score reward group schedule table: %v", err)
+		return nil, fmt.Errorf("load big hunt weekly attribute score reward group schedule table: %w", err)
 	}
 	weeklyRewardSchedulesByAttr := make(map[int32][]ScoreRewardScheduleEntry)
 	for _, r := range weeklySchedRows {
@@ -344,5 +345,5 @@ func LoadBigHuntCatalog() *BigHuntCatalog {
 		ScoreRewardThresholds:       scoreRewardThresholds,
 		RewardItems:                 rewardItems,
 		WeeklyRewardSchedulesByAttr: weeklyRewardSchedulesByAttr,
-	}
+	}, nil
 }

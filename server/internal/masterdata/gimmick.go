@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"sort"
-	"sync"
 
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
@@ -66,8 +65,6 @@ type gimmickTypeTables struct {
 	bySequence map[int32]model.GimmickType
 }
 
-var gimmickTypes = sync.OnceValue(loadGimmickTypes)
-
 func loadGimmickTypes() gimmickTypeTables {
 	empty := gimmickTypeTables{
 		byGimmick:  map[int32]model.GimmickType{},
@@ -110,7 +107,7 @@ func loadGimmickTypes() gimmickTypeTables {
 }
 
 func gimmickSequenceTypes() map[int32]model.GimmickType {
-	return gimmickTypes().bySequence
+	return loadGimmickTypes().bySequence
 }
 
 func LoadGimmickSequenceRanks() map[int32]int {
@@ -210,7 +207,8 @@ func LoadGimmickCatalog(resolver *ConditionResolver, cageOrnaments *CageOrnament
 	})
 
 	sequenceRewards := loadGimmickSequenceRewards()
-	cageMemoryItems := loadCageMemoryImportantItems(gimmickTypes().byGimmick)
+	types := loadGimmickTypes()
+	cageMemoryItems := loadCageMemoryImportantItems(types.byGimmick)
 	hiddenBirdRewards := loadHiddenBirdRewards(cageOrnaments)
 
 	log.Printf("gimmick catalog loaded: %d schedules (%d hidden-content, %d duplicates dropped), %d reward sequences, %d cage-memory items, %d hidden-bird rewards",
@@ -219,7 +217,7 @@ func LoadGimmickCatalog(resolver *ConditionResolver, cageOrnaments *CageOrnament
 		schedules:         entries,
 		hiddenSequences:   hiddenSeq,
 		sequenceRewards:   sequenceRewards,
-		gimmickTypes:      gimmickTypes().byGimmick,
+		gimmickTypes:      types.byGimmick,
 		cageMemoryItems:   cageMemoryItems,
 		hiddenBirdRewards: hiddenBirdRewards,
 	}, nil
@@ -536,7 +534,7 @@ func LoadHiddenGimmickSequenceIDs() map[int32]bool {
 }
 
 func LoadBirdGimmickIDs() map[int32]bool {
-	byGimmick := gimmickTypes().byGimmick
+	byGimmick := loadGimmickTypes().byGimmick
 	out := make(map[int32]bool, len(byGimmick))
 	for gid, t := range byGimmick {
 		if t == model.GimmickTypeCageIntervalDropItem || t == model.GimmickTypeMapOnlyCageIntervalDrop {

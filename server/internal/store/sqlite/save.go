@@ -769,455 +769,655 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 		}
 	}
 
-	diffMapInt32(tx, uid, before.Characters, after.Characters, "user_characters", "character_id",
+	if err := diffMapInt32(tx, uid, before.Characters, after.Characters, "user_characters", "character_id",
 		func(v store.CharacterState) []any { return []any{v.CharacterId, v.Level, v.Exp, v.LatestVersion} },
-		"character_id, level, exp, latest_version")
-	diffMapStr(tx, uid, before.Costumes, after.Costumes, "user_costumes", "user_costume_uuid",
+		"character_id, level, exp, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapStr(tx, uid, before.Costumes, after.Costumes, "user_costumes", "user_costume_uuid",
 		func(v store.CostumeState) []any {
 			return []any{v.UserCostumeUuid, v.CostumeId, v.LimitBreakCount, v.Level, v.Exp, v.HeadupDisplayViewId, v.AcquisitionDatetime, v.AwakenCount, v.CostumeLotteryEffectUnlockedSlotCount, v.LatestVersion}
-		}, "user_costume_uuid, costume_id, limit_break_count, level, exp, headup_display_view_id, acquisition_datetime, awaken_count, costume_lottery_effect_unlocked_slot_count, latest_version")
-	diffMapStr(tx, uid, before.Weapons, after.Weapons, "user_weapons", "user_weapon_uuid",
+		}, "user_costume_uuid, costume_id, limit_break_count, level, exp, headup_display_view_id, acquisition_datetime, awaken_count, costume_lottery_effect_unlocked_slot_count, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapStr(tx, uid, before.Weapons, after.Weapons, "user_weapons", "user_weapon_uuid",
 		func(v store.WeaponState) []any {
 			return []any{v.UserWeaponUuid, v.WeaponId, v.Level, v.Exp, v.LimitBreakCount, boolToInt(v.IsProtected), v.AcquisitionDatetime, v.LatestVersion}
-		}, "user_weapon_uuid, weapon_id, level, exp, limit_break_count, is_protected, acquisition_datetime, latest_version")
-	diffMapStr(tx, uid, before.Companions, after.Companions, "user_companions", "user_companion_uuid",
+		}, "user_weapon_uuid, weapon_id, level, exp, limit_break_count, is_protected, acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapStr(tx, uid, before.Companions, after.Companions, "user_companions", "user_companion_uuid",
 		func(v store.CompanionState) []any {
 			return []any{v.UserCompanionUuid, v.CompanionId, v.HeadupDisplayViewId, v.Level, v.AcquisitionDatetime, v.LatestVersion}
-		}, "user_companion_uuid, companion_id, headup_display_view_id, level, acquisition_datetime, latest_version")
-	diffMapStr(tx, uid, before.Thoughts, after.Thoughts, "user_thoughts", "user_thought_uuid",
+		}, "user_companion_uuid, companion_id, headup_display_view_id, level, acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapStr(tx, uid, before.Thoughts, after.Thoughts, "user_thoughts", "user_thought_uuid",
 		func(v store.ThoughtState) []any {
 			return []any{v.UserThoughtUuid, v.ThoughtId, v.AcquisitionDatetime, v.LatestVersion}
-		}, "user_thought_uuid, thought_id, acquisition_datetime, latest_version")
-	diffMapStr(tx, uid, before.DeckCharacters, after.DeckCharacters, "user_deck_characters", "user_deck_character_uuid",
+		}, "user_thought_uuid, thought_id, acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapStr(tx, uid, before.DeckCharacters, after.DeckCharacters, "user_deck_characters", "user_deck_character_uuid",
 		func(v store.DeckCharacterState) []any {
 			return []any{v.UserDeckCharacterUuid, v.UserCostumeUuid, v.MainUserWeaponUuid, v.UserCompanionUuid, v.Power, v.UserThoughtUuid, v.DressupCostumeId, v.LatestVersion}
-		}, "user_deck_character_uuid, user_costume_uuid, main_user_weapon_uuid, user_companion_uuid, power, user_thought_uuid, dressup_costume_id, latest_version")
+		}, "user_deck_character_uuid, user_costume_uuid, main_user_weapon_uuid, user_companion_uuid, power, user_thought_uuid, dressup_costume_id, latest_version"); err != nil {
+		return err
+	}
 
 	for k, v := range after.Decks {
 		if old, ok := before.Decks[k]; !ok || old != v {
-			exec(fmt.Sprintf(`INSERT OR REPLACE INTO user_decks (user_id, deck_type, user_deck_number, user_deck_character_uuid01, user_deck_character_uuid02, user_deck_character_uuid03, name, power, latest_version) VALUES (?,?,?,?,?,?,?,?,?)`),
-				uid, int32(k.DeckType), k.UserDeckNumber, v.UserDeckCharacterUuid01, v.UserDeckCharacterUuid02, v.UserDeckCharacterUuid03, v.Name, v.Power, v.LatestVersion)
+			if err := exec(fmt.Sprintf(`INSERT OR REPLACE INTO user_decks (user_id, deck_type, user_deck_number, user_deck_character_uuid01, user_deck_character_uuid02, user_deck_character_uuid03, name, power, latest_version) VALUES (?,?,?,?,?,?,?,?,?)`),
+				uid, int32(k.DeckType), k.UserDeckNumber, v.UserDeckCharacterUuid01, v.UserDeckCharacterUuid02, v.UserDeckCharacterUuid03, v.Name, v.Power, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.Decks {
 		if _, ok := after.Decks[k]; !ok {
-			exec(`DELETE FROM user_decks WHERE user_id=? AND deck_type=? AND user_deck_number=?`, uid, int32(k.DeckType), k.UserDeckNumber)
+			if err := exec(`DELETE FROM user_decks WHERE user_id=? AND deck_type=? AND user_deck_number=?`, uid, int32(k.DeckType), k.UserDeckNumber); err != nil {
+				return err
+			}
 		}
 	}
 
 	for k, v := range after.TripleDecks {
 		if old, ok := before.TripleDecks[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_triple_decks (user_id, deck_type, user_deck_number, name, deck_number01, deck_number02, deck_number03, latest_version) VALUES (?,?,?,?,?,?,?,?)`,
-				uid, int32(k.DeckType), k.UserDeckNumber, v.Name, v.DeckNumber01, v.DeckNumber02, v.DeckNumber03, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_triple_decks (user_id, deck_type, user_deck_number, name, deck_number01, deck_number02, deck_number03, latest_version) VALUES (?,?,?,?,?,?,?,?)`,
+				uid, int32(k.DeckType), k.UserDeckNumber, v.Name, v.DeckNumber01, v.DeckNumber02, v.DeckNumber03, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.TripleDecks {
 		if _, ok := after.TripleDecks[k]; !ok {
-			exec(`DELETE FROM user_triple_decks WHERE user_id=? AND deck_type=? AND user_deck_number=?`, uid, int32(k.DeckType), k.UserDeckNumber)
+			if err := exec(`DELETE FROM user_triple_decks WHERE user_id=? AND deck_type=? AND user_deck_number=?`, uid, int32(k.DeckType), k.UserDeckNumber); err != nil {
+				return err
+			}
 		}
 	}
 
-	replaceSliceTable(tx, uid, "user_deck_sub_weapons", after.DeckSubWeapons, func(key string, uuids []string) {
+	if err := replaceSliceTable(tx, uid, "user_deck_sub_weapons", after.DeckSubWeapons, func(key string, uuids []string) error {
 		for i, uuid := range uuids {
-			exec(`INSERT INTO user_deck_sub_weapons (user_id, user_deck_character_uuid, ordinal, user_weapon_uuid) VALUES (?,?,?,?)`, uid, key, i, uuid)
+			if err := exec(`INSERT INTO user_deck_sub_weapons (user_id, user_deck_character_uuid, ordinal, user_weapon_uuid) VALUES (?,?,?,?)`, uid, key, i, uuid); err != nil {
+				return err
+			}
 		}
-	})
-	replaceSliceTable(tx, uid, "user_deck_parts", after.DeckParts, func(key string, uuids []string) {
-		for i, uuid := range uuids {
-			exec(`INSERT INTO user_deck_parts (user_id, user_deck_character_uuid, ordinal, user_parts_uuid) VALUES (?,?,?,?)`, uid, key, i, uuid)
-		}
-	})
 
-	diffMapInt32(tx, uid, before.Quests, after.Quests, "user_quests", "quest_id",
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := replaceSliceTable(tx, uid, "user_deck_parts", after.DeckParts, func(key string, uuids []string) error {
+		for i, uuid := range uuids {
+			if err := exec(`INSERT INTO user_deck_parts (user_id, user_deck_character_uuid, ordinal, user_parts_uuid) VALUES (?,?,?,?)`, uid, key, i, uuid); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if err := diffMapInt32(tx, uid, before.Quests, after.Quests, "user_quests", "quest_id",
 		func(v store.UserQuestState) []any {
 			return []any{v.QuestId, int32(v.QuestStateType), boolToInt(v.IsBattleOnly), v.UserDeckNumber, v.LatestStartDatetime, v.ClearCount, v.DailyClearCount, v.LastClearDatetime, v.ShortestClearFrames, boolToInt(v.IsRewardGranted), v.LatestVersion}
-		}, "quest_id, quest_state_type, is_battle_only, user_deck_number, latest_start_datetime, clear_count, daily_clear_count, last_clear_datetime, shortest_clear_frames, is_reward_granted, latest_version")
+		}, "quest_id, quest_state_type, is_battle_only, user_deck_number, latest_start_datetime, clear_count, daily_clear_count, last_clear_datetime, shortest_clear_frames, is_reward_granted, latest_version"); err != nil {
+		return err
+	}
 
 	for k, v := range after.QuestMissions {
 		if old, ok := before.QuestMissions[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_quest_missions (user_id, quest_id, quest_mission_id, progress_value, is_clear, latest_clear_datetime, latest_version) VALUES (?,?,?,?,?,?,?)`,
-				uid, k.QuestId, k.QuestMissionId, v.ProgressValue, boolToInt(v.IsClear), v.LatestClearDatetime, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_quest_missions (user_id, quest_id, quest_mission_id, progress_value, is_clear, latest_clear_datetime, latest_version) VALUES (?,?,?,?,?,?,?)`,
+				uid, k.QuestId, k.QuestMissionId, v.ProgressValue, boolToInt(v.IsClear), v.LatestClearDatetime, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.QuestMissions {
 		if _, ok := after.QuestMissions[k]; !ok {
-			exec(`DELETE FROM user_quest_missions WHERE user_id=? AND quest_id=? AND quest_mission_id=?`, uid, k.QuestId, k.QuestMissionId)
+			if err := exec(`DELETE FROM user_quest_missions WHERE user_id=? AND quest_id=? AND quest_mission_id=?`, uid, k.QuestId, k.QuestMissionId); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffMapInt32(tx, uid, before.Missions, after.Missions, "user_missions", "mission_id",
+	if err := diffMapInt32(tx, uid, before.Missions, after.Missions, "user_missions", "mission_id",
 		func(v store.UserMissionState) []any {
 			return []any{v.MissionId, v.StartDatetime, v.ProgressValue, v.MissionProgressStatusType, v.ClearDatetime, v.LatestVersion}
-		}, "mission_id, start_datetime, progress_value, mission_progress_status_type, clear_datetime, latest_version")
-	diffMapInt32(tx, uid, before.Tutorials, after.Tutorials, "user_tutorials", "tutorial_type",
+		}, "mission_id, start_datetime, progress_value, mission_progress_status_type, clear_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.Tutorials, after.Tutorials, "user_tutorials", "tutorial_type",
 		func(v store.TutorialProgressState) []any {
 			return []any{v.TutorialType, v.ProgressPhase, v.ChoiceId, v.LatestVersion}
 		},
-		"tutorial_type, progress_phase, choice_id, latest_version")
+		"tutorial_type, progress_phase, choice_id, latest_version"); err != nil {
+		return err
+	}
 
-	diffMapInt32(tx, uid, before.SideStoryQuests, after.SideStoryQuests, "user_side_story_quests", "side_story_quest_id",
+	if err := diffMapInt32(tx, uid, before.SideStoryQuests, after.SideStoryQuests, "user_side_story_quests", "side_story_quest_id",
 		func(v store.SideStoryQuestProgress) []any {
 			return []any{0, v.HeadSideStoryQuestSceneId, int32(v.SideStoryQuestStateType), v.LatestVersion}
-		}, "side_story_quest_id, head_side_story_quest_scene_id, side_story_quest_state_type, latest_version")
+		}, "side_story_quest_id, head_side_story_quest_scene_id, side_story_quest_state_type, latest_version"); err != nil {
+		return err
+	}
 
-	diffMapInt32(tx, uid, before.QuestLimitContentStatus, after.QuestLimitContentStatus, "user_quest_limit_content_status", "limit_content_id",
+	if err := diffMapInt32(tx, uid, before.QuestLimitContentStatus, after.QuestLimitContentStatus, "user_quest_limit_content_status", "limit_content_id",
 		func(v store.QuestLimitContentStatus) []any {
 			return []any{0, v.LimitContentQuestStatusType, v.EventQuestChapterId, v.LatestVersion}
-		}, "limit_content_id, limit_content_quest_status_type, event_quest_chapter_id, latest_version")
-	diffMapInt32(tx, uid, before.WeaponStories, after.WeaponStories, "user_weapon_stories", "weapon_id",
+		}, "limit_content_id, limit_content_quest_status_type, event_quest_chapter_id, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.WeaponStories, after.WeaponStories, "user_weapon_stories", "weapon_id",
 		func(v store.WeaponStoryState) []any {
 			return []any{v.WeaponId, v.ReleasedMaxStoryIndex, v.LatestVersion}
 		},
-		"weapon_id, released_max_story_index, latest_version")
-	diffMapInt32(tx, uid, before.WeaponNotes, after.WeaponNotes, "user_weapon_notes", "weapon_id",
+		"weapon_id, released_max_story_index, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.WeaponNotes, after.WeaponNotes, "user_weapon_notes", "weapon_id",
 		func(v store.WeaponNoteState) []any {
 			return []any{v.WeaponId, v.MaxLevel, v.MaxLimitBreakCount, v.FirstAcquisitionDatetime, v.LatestVersion}
-		}, "weapon_id, max_level, max_limit_break_count, first_acquisition_datetime, latest_version")
+		}, "weapon_id, max_level, max_limit_break_count, first_acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
 
-	exec(`DELETE FROM user_weapon_skills WHERE user_id=?`, uid)
+	if err := exec(`DELETE FROM user_weapon_skills WHERE user_id=?`, uid); err != nil {
+		return err
+	}
 	for _, skills := range after.WeaponSkills {
 		for _, v := range skills {
-			exec(`INSERT INTO user_weapon_skills (user_id, user_weapon_uuid, slot_number, level) VALUES (?,?,?,?)`, uid, v.UserWeaponUuid, v.SlotNumber, v.Level)
+			if err := exec(`INSERT INTO user_weapon_skills (user_id, user_weapon_uuid, slot_number, level) VALUES (?,?,?,?)`, uid, v.UserWeaponUuid, v.SlotNumber, v.Level); err != nil {
+				return err
+			}
 		}
 	}
-	exec(`DELETE FROM user_weapon_abilities WHERE user_id=?`, uid)
+	if err := exec(`DELETE FROM user_weapon_abilities WHERE user_id=?`, uid); err != nil {
+		return err
+	}
 	for _, abilities := range after.WeaponAbilities {
 		for _, v := range abilities {
-			exec(`INSERT INTO user_weapon_abilities (user_id, user_weapon_uuid, slot_number, level) VALUES (?,?,?,?)`, uid, v.UserWeaponUuid, v.SlotNumber, v.Level)
+			if err := exec(`INSERT INTO user_weapon_abilities (user_id, user_weapon_uuid, slot_number, level) VALUES (?,?,?,?)`, uid, v.UserWeaponUuid, v.SlotNumber, v.Level); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffMapStr(tx, uid, before.WeaponAwakens, after.WeaponAwakens, "user_weapon_awakens", "user_weapon_uuid",
+	if err := diffMapStr(tx, uid, before.WeaponAwakens, after.WeaponAwakens, "user_weapon_awakens", "user_weapon_uuid",
 		func(v store.WeaponAwakenState) []any { return []any{v.UserWeaponUuid, v.LatestVersion} },
-		"user_weapon_uuid, latest_version")
-	diffMapStr(tx, uid, before.CostumeActiveSkills, after.CostumeActiveSkills, "user_costume_active_skills", "user_costume_uuid",
+		"user_weapon_uuid, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapStr(tx, uid, before.CostumeActiveSkills, after.CostumeActiveSkills, "user_costume_active_skills", "user_costume_uuid",
 		func(v store.CostumeActiveSkillState) []any {
 			return []any{v.UserCostumeUuid, v.Level, v.AcquisitionDatetime, v.LatestVersion}
-		}, "user_costume_uuid, level, acquisition_datetime, latest_version")
+		}, "user_costume_uuid, level, acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
 
 	for k, v := range after.CostumeAwakenStatusUps {
 		if old, ok := before.CostumeAwakenStatusUps[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_costume_awaken_status_ups (user_id, user_costume_uuid, status_calculation_type, hp, attack, vitality, agility, critical_ratio, critical_attack, latest_version) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-				uid, k.UserCostumeUuid, int32(k.StatusCalculationType), v.Hp, v.Attack, v.Vitality, v.Agility, v.CriticalRatio, v.CriticalAttack, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_costume_awaken_status_ups (user_id, user_costume_uuid, status_calculation_type, hp, attack, vitality, agility, critical_ratio, critical_attack, latest_version) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+				uid, k.UserCostumeUuid, int32(k.StatusCalculationType), v.Hp, v.Attack, v.Vitality, v.Agility, v.CriticalRatio, v.CriticalAttack, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.CostumeAwakenStatusUps {
 		if _, ok := after.CostumeAwakenStatusUps[k]; !ok {
-			exec(`DELETE FROM user_costume_awaken_status_ups WHERE user_id=? AND user_costume_uuid=? AND status_calculation_type=?`, uid, k.UserCostumeUuid, int32(k.StatusCalculationType))
+			if err := exec(`DELETE FROM user_costume_awaken_status_ups WHERE user_id=? AND user_costume_uuid=? AND status_calculation_type=?`, uid, k.UserCostumeUuid, int32(k.StatusCalculationType)); err != nil {
+				return err
+			}
 		}
 	}
 
 	for k, v := range after.CostumeLotteryEffects {
 		if old, ok := before.CostumeLotteryEffects[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_costume_lottery_effects (user_id, user_costume_uuid, slot_number, odds_number, latest_version) VALUES (?,?,?,?,?)`,
-				uid, k.UserCostumeUuid, k.SlotNumber, v.OddsNumber, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_costume_lottery_effects (user_id, user_costume_uuid, slot_number, odds_number, latest_version) VALUES (?,?,?,?,?)`,
+				uid, k.UserCostumeUuid, k.SlotNumber, v.OddsNumber, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.CostumeLotteryEffects {
 		if _, ok := after.CostumeLotteryEffects[k]; !ok {
-			exec(`DELETE FROM user_costume_lottery_effects WHERE user_id=? AND user_costume_uuid=? AND slot_number=?`, uid, k.UserCostumeUuid, k.SlotNumber)
+			if err := exec(`DELETE FROM user_costume_lottery_effects WHERE user_id=? AND user_costume_uuid=? AND slot_number=?`, uid, k.UserCostumeUuid, k.SlotNumber); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffMapStr(tx, uid, before.CostumeLotteryEffectPending, after.CostumeLotteryEffectPending, "user_costume_lottery_effect_pending", "user_costume_uuid",
+	if err := diffMapStr(tx, uid, before.CostumeLotteryEffectPending, after.CostumeLotteryEffectPending, "user_costume_lottery_effect_pending", "user_costume_uuid",
 		func(v store.CostumeLotteryEffectPendingState) []any {
 			return []any{v.UserCostumeUuid, v.SlotNumber, v.OddsNumber, v.LatestVersion}
-		}, "user_costume_uuid, slot_number, odds_number, latest_version")
+		}, "user_costume_uuid, slot_number, odds_number, latest_version"); err != nil {
+		return err
+	}
 
-	diffMapStr(tx, uid, before.Parts, after.Parts, "user_parts", "user_parts_uuid",
+	if err := diffMapStr(tx, uid, before.Parts, after.Parts, "user_parts", "user_parts_uuid",
 		func(v store.PartsState) []any {
 			return []any{v.UserPartsUuid, v.PartsId, v.Level, v.PartsStatusMainId, boolToInt(v.IsProtected), v.AcquisitionDatetime, v.LatestVersion}
-		}, "user_parts_uuid, parts_id, level, parts_status_main_id, is_protected, acquisition_datetime, latest_version")
-	diffMapInt32(tx, uid, before.PartsGroupNotes, after.PartsGroupNotes, "user_parts_group_notes", "parts_group_id",
+		}, "user_parts_uuid, parts_id, level, parts_status_main_id, is_protected, acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.PartsGroupNotes, after.PartsGroupNotes, "user_parts_group_notes", "parts_group_id",
 		func(v store.PartsGroupNoteState) []any {
 			return []any{v.PartsGroupId, v.FirstAcquisitionDatetime, v.LatestVersion}
 		},
-		"parts_group_id, first_acquisition_datetime, latest_version")
-	diffMapInt32(tx, uid, before.PartsPresets, after.PartsPresets, "user_parts_presets", "user_parts_preset_number",
+		"parts_group_id, first_acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.PartsPresets, after.PartsPresets, "user_parts_presets", "user_parts_preset_number",
 		func(v store.PartsPresetState) []any {
 			return []any{v.UserPartsPresetNumber, v.UserPartsUuid01, v.UserPartsUuid02, v.UserPartsUuid03, v.Name, v.UserPartsPresetTagNumber, v.LatestVersion}
-		}, "user_parts_preset_number, user_parts_uuid01, user_parts_uuid02, user_parts_uuid03, name, user_parts_preset_tag_number, latest_version")
-	diffMapInt32(tx, uid, before.PartsPresetTags, after.PartsPresetTags, "user_parts_preset_tags", "user_parts_preset_tag_number",
+		}, "user_parts_preset_number, user_parts_uuid01, user_parts_uuid02, user_parts_uuid03, name, user_parts_preset_tag_number, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.PartsPresetTags, after.PartsPresetTags, "user_parts_preset_tags", "user_parts_preset_tag_number",
 		func(v store.PartsPresetTagState) []any {
 			return []any{v.UserPartsPresetTagNumber, v.Name, v.LatestVersion}
-		}, "user_parts_preset_tag_number, name, latest_version")
+		}, "user_parts_preset_tag_number, name, latest_version"); err != nil {
+		return err
+	}
 
 	for k, v := range after.PartsStatusSubs {
 		if old, ok := before.PartsStatusSubs[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_parts_status_subs (user_id, user_parts_uuid, status_index, parts_status_sub_lottery_id, level, status_kind_type, status_calculation_type, status_change_value, latest_version) VALUES (?,?,?,?,?,?,?,?,?)`,
-				uid, k.UserPartsUuid, k.StatusIndex, v.PartsStatusSubLotteryId, v.Level, v.StatusKindType, v.StatusCalculationType, v.StatusChangeValue, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_parts_status_subs (user_id, user_parts_uuid, status_index, parts_status_sub_lottery_id, level, status_kind_type, status_calculation_type, status_change_value, latest_version) VALUES (?,?,?,?,?,?,?,?,?)`,
+				uid, k.UserPartsUuid, k.StatusIndex, v.PartsStatusSubLotteryId, v.Level, v.StatusKindType, v.StatusCalculationType, v.StatusChangeValue, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.PartsStatusSubs {
 		if _, ok := after.PartsStatusSubs[k]; !ok {
-			exec(`DELETE FROM user_parts_status_subs WHERE user_id=? AND user_parts_uuid=? AND status_index=?`, uid, k.UserPartsUuid, k.StatusIndex)
+			if err := exec(`DELETE FROM user_parts_status_subs WHERE user_id=? AND user_parts_uuid=? AND status_index=?`, uid, k.UserPartsUuid, k.StatusIndex); err != nil {
+				return err
+			}
 		}
 	}
 
 	for k, v := range after.DeckTypeNotes {
 		if old, ok := before.DeckTypeNotes[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_deck_type_notes (user_id, deck_type, max_deck_power, latest_version) VALUES (?,?,?,?)`,
-				uid, int32(k), v.MaxDeckPower, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_deck_type_notes (user_id, deck_type, max_deck_power, latest_version) VALUES (?,?,?,?)`,
+				uid, int32(k), v.MaxDeckPower, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.DeckTypeNotes {
 		if _, ok := after.DeckTypeNotes[k]; !ok {
-			exec(`DELETE FROM user_deck_type_notes WHERE user_id=? AND deck_type=?`, uid, int32(k))
+			if err := exec(`DELETE FROM user_deck_type_notes WHERE user_id=? AND deck_type=?`, uid, int32(k)); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffSimpleMap(tx, uid, before.ConsumableItems, after.ConsumableItems, "user_consumable_items", "consumable_item_id", "count")
-	diffSimpleMap(tx, uid, before.Materials, after.Materials, "user_materials", "material_id", "count")
-	diffSimpleMap(tx, uid, before.ImportantItems, after.ImportantItems, "user_important_items", "important_item_id", "count")
-	diffInt64Map(tx, uid, before.PremiumItems, after.PremiumItems, "user_premium_items", "premium_item_id", "count")
+	if err := diffSimpleMap(tx, uid, before.ConsumableItems, after.ConsumableItems, "user_consumable_items", "consumable_item_id", "count"); err != nil {
+		return err
+	}
+	if err := diffSimpleMap(tx, uid, before.Materials, after.Materials, "user_materials", "material_id", "count"); err != nil {
+		return err
+	}
+	if err := diffSimpleMap(tx, uid, before.ImportantItems, after.ImportantItems, "user_important_items", "important_item_id", "count"); err != nil {
+		return err
+	}
+	if err := diffInt64Map(tx, uid, before.PremiumItems, after.PremiumItems, "user_premium_items", "premium_item_id", "count"); err != nil {
+		return err
+	}
 
 	for k, v := range after.PlayHistory {
 		if old, ok := before.PlayHistory[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_play_history (user_id, history_type, count) VALUES (?,?,?)`, uid, int32(k), v)
+			if err := exec(`INSERT OR REPLACE INTO user_play_history (user_id, history_type, count) VALUES (?,?,?)`, uid, int32(k), v); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.PlayHistory {
 		if _, ok := after.PlayHistory[k]; !ok {
-			exec(`DELETE FROM user_play_history WHERE user_id=? AND history_type=?`, uid, int32(k))
+			if err := exec(`DELETE FROM user_play_history WHERE user_id=? AND history_type=?`, uid, int32(k)); err != nil {
+				return err
+			}
 		}
 	}
 
 	for k, v := range after.PlayActivity {
 		if old, ok := before.PlayActivity[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_play_history_activity (user_id, category, day, events) VALUES (?,?,?,?)`, uid, int32(k.Category), k.Day, v)
+			if err := exec(`INSERT OR REPLACE INTO user_play_history_activity (user_id, category, day, events) VALUES (?,?,?,?)`, uid, int32(k.Category), k.Day, v); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.PlayActivity {
 		if _, ok := after.PlayActivity[k]; !ok {
-			exec(`DELETE FROM user_play_history_activity WHERE user_id=? AND category=? AND day=?`, uid, int32(k.Category), k.Day)
+			if err := exec(`DELETE FROM user_play_history_activity WHERE user_id=? AND category=? AND day=?`, uid, int32(k.Category), k.Day); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffMapInt32(tx, uid, before.ExploreScores, after.ExploreScores, "user_explore_scores", "explore_id",
+	if err := diffMapInt32(tx, uid, before.ExploreScores, after.ExploreScores, "user_explore_scores", "explore_id",
 		func(v store.ExploreScoreState) []any {
 			return []any{v.ExploreId, v.MaxScore, v.MaxScoreUpdateDatetime, v.LatestVersion}
 		},
-		"explore_id, max_score, max_score_update_datetime, latest_version")
-	diffMapInt32(tx, uid, before.AutoSaleSettings, after.AutoSaleSettings, "user_auto_sale_settings", "possession_auto_sale_item_type",
+		"explore_id, max_score, max_score_update_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.AutoSaleSettings, after.AutoSaleSettings, "user_auto_sale_settings", "possession_auto_sale_item_type",
 		func(v store.AutoSaleSettingState) []any {
 			return []any{v.PossessionAutoSaleItemType, v.PossessionAutoSaleItemValue}
 		},
-		"possession_auto_sale_item_type, possession_auto_sale_item_value")
-	diffBoolMap(tx, uid, before.NaviCutInPlayed, after.NaviCutInPlayed, "user_navi_cutin_played", "navi_cutin_id")
-	diffTimestampMap(tx, uid, before.ViewedMovies, after.ViewedMovies, "user_viewed_movies", "movie_id")
-	diffTimestampMap(tx, uid, before.ContentsStories, after.ContentsStories, "user_contents_stories", "contents_story_id")
-	diffTimestampMap(tx, uid, before.DrawnOmikuji, after.DrawnOmikuji, "user_drawn_omikuji", "omikuji_id")
-	diffBoolMap(tx, uid, before.DokanConfirmed, after.DokanConfirmed, "user_dokan_confirmed", "dokan_id")
+		"possession_auto_sale_item_type, possession_auto_sale_item_value"); err != nil {
+		return err
+	}
+	if err := diffBoolMap(tx, uid, before.NaviCutInPlayed, after.NaviCutInPlayed, "user_navi_cutin_played", "navi_cutin_id"); err != nil {
+		return err
+	}
+	if err := diffTimestampMap(tx, uid, before.ViewedMovies, after.ViewedMovies, "user_viewed_movies", "movie_id"); err != nil {
+		return err
+	}
+	if err := diffTimestampMap(tx, uid, before.ContentsStories, after.ContentsStories, "user_contents_stories", "contents_story_id"); err != nil {
+		return err
+	}
+	if err := diffTimestampMap(tx, uid, before.DrawnOmikuji, after.DrawnOmikuji, "user_drawn_omikuji", "omikuji_id"); err != nil {
+		return err
+	}
+	if err := diffBoolMap(tx, uid, before.DokanConfirmed, after.DokanConfirmed, "user_dokan_confirmed", "dokan_id"); err != nil {
+		return err
+	}
 
-	exec(`DELETE FROM user_gifts WHERE user_id=?`, uid)
+	if err := exec(`DELETE FROM user_gifts WHERE user_id=?`, uid); err != nil {
+		return err
+	}
 	for _, g := range after.Gifts.NotReceived {
 		var expDt sql.NullInt64
 		if g.ExpirationDatetime != 0 {
 			expDt = sql.NullInt64{Int64: g.ExpirationDatetime, Valid: true}
 		}
-		exec(`INSERT INTO user_gifts (user_id, user_gift_uuid, is_received, possession_type, possession_id, count, grant_datetime, description_gift_text_id, equipment_data, expiration_datetime) VALUES (?,?,0,?,?,?,?,?,?,?)`,
-			uid, g.UserGiftUuid, g.GiftCommon.PossessionType, g.GiftCommon.PossessionId, g.GiftCommon.Count, g.GiftCommon.GrantDatetime, g.GiftCommon.DescriptionGiftTextId, g.GiftCommon.EquipmentData, expDt)
+		if err := exec(`INSERT INTO user_gifts (user_id, user_gift_uuid, is_received, possession_type, possession_id, count, grant_datetime, description_gift_text_id, equipment_data, expiration_datetime) VALUES (?,?,0,?,?,?,?,?,?,?)`,
+			uid, g.UserGiftUuid, g.GiftCommon.PossessionType, g.GiftCommon.PossessionId, g.GiftCommon.Count, g.GiftCommon.GrantDatetime, g.GiftCommon.DescriptionGiftTextId, g.GiftCommon.EquipmentData, expDt); err != nil {
+			return err
+		}
 	}
 	for i, g := range after.Gifts.Received {
 		uuid := fmt.Sprintf("received-%d-%d", uid, i)
-		exec(`INSERT INTO user_gifts (user_id, user_gift_uuid, is_received, possession_type, possession_id, count, grant_datetime, description_gift_text_id, equipment_data, received_datetime) VALUES (?,?,1,?,?,?,?,?,?,?)`,
-			uid, uuid, g.GiftCommon.PossessionType, g.GiftCommon.PossessionId, g.GiftCommon.Count, g.GiftCommon.GrantDatetime, g.GiftCommon.DescriptionGiftTextId, g.GiftCommon.EquipmentData, g.ReceivedDatetime)
+		if err := exec(`INSERT INTO user_gifts (user_id, user_gift_uuid, is_received, possession_type, possession_id, count, grant_datetime, description_gift_text_id, equipment_data, received_datetime) VALUES (?,?,1,?,?,?,?,?,?,?)`,
+			uid, uuid, g.GiftCommon.PossessionType, g.GiftCommon.PossessionId, g.GiftCommon.Count, g.GiftCommon.GrantDatetime, g.GiftCommon.DescriptionGiftTextId, g.GiftCommon.EquipmentData, g.ReceivedDatetime); err != nil {
+			return err
+		}
 	}
 
-	exec(`DELETE FROM user_gacha_converted_medals WHERE user_id=?`, uid)
+	if err := exec(`DELETE FROM user_gacha_converted_medals WHERE user_id=?`, uid); err != nil {
+		return err
+	}
 	for i, v := range after.Gacha.ConvertedGachaMedal.ConvertedMedalPossession {
-		exec(`INSERT INTO user_gacha_converted_medals (user_id, ordinal, consumable_item_id, count) VALUES (?,?,?,?)`, uid, i, v.ConsumableItemId, v.Count)
+		if err := exec(`INSERT INTO user_gacha_converted_medals (user_id, ordinal, consumable_item_id, count) VALUES (?,?,?,?)`, uid, i, v.ConsumableItemId, v.Count); err != nil {
+			return err
+		}
 	}
 
 	for id, v := range after.Gacha.BannerStates {
 		if old, ok := before.Gacha.BannerStates[id]; !ok || old.MedalCount != v.MedalCount || old.StepNumber != v.StepNumber || old.LoopCount != v.LoopCount || old.DrawCount != v.DrawCount || old.BoxNumber != v.BoxNumber {
-			exec(`INSERT OR REPLACE INTO user_gacha_banners (user_id, gacha_id, medal_count, step_number, loop_count, draw_count, box_number) VALUES (?,?,?,?,?,?,?)`,
-				uid, v.GachaId, v.MedalCount, v.StepNumber, v.LoopCount, v.DrawCount, v.BoxNumber)
+			if err := exec(`INSERT OR REPLACE INTO user_gacha_banners (user_id, gacha_id, medal_count, step_number, loop_count, draw_count, box_number) VALUES (?,?,?,?,?,?,?)`,
+				uid, v.GachaId, v.MedalCount, v.StepNumber, v.LoopCount, v.DrawCount, v.BoxNumber); err != nil {
+				return err
+			}
 		}
-		exec(`DELETE FROM user_gacha_banner_box_drew_counts WHERE user_id=? AND gacha_id=?`, uid, id)
+		if err := exec(`DELETE FROM user_gacha_banner_box_drew_counts WHERE user_id=? AND gacha_id=?`, uid, id); err != nil {
+			return err
+		}
 		for itemId, count := range v.BoxDrewCounts {
-			exec(`INSERT INTO user_gacha_banner_box_drew_counts (user_id, gacha_id, box_item_id, count) VALUES (?,?,?,?)`, uid, id, itemId, count)
+			if err := exec(`INSERT INTO user_gacha_banner_box_drew_counts (user_id, gacha_id, box_item_id, count) VALUES (?,?,?,?)`, uid, id, itemId, count); err != nil {
+				return err
+			}
 		}
 	}
 	for id := range before.Gacha.BannerStates {
 		if _, ok := after.Gacha.BannerStates[id]; !ok {
-			exec(`DELETE FROM user_gacha_banners WHERE user_id=? AND gacha_id=?`, uid, id)
-			exec(`DELETE FROM user_gacha_banner_box_drew_counts WHERE user_id=? AND gacha_id=?`, uid, id)
+			if err := exec(`DELETE FROM user_gacha_banners WHERE user_id=? AND gacha_id=?`, uid, id); err != nil {
+				return err
+			}
+			if err := exec(`DELETE FROM user_gacha_banner_box_drew_counts WHERE user_id=? AND gacha_id=?`, uid, id); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffMapInt32(tx, uid, before.CharacterBoards, after.CharacterBoards, "user_character_boards", "character_board_id",
+	if err := diffMapInt32(tx, uid, before.CharacterBoards, after.CharacterBoards, "user_character_boards", "character_board_id",
 		func(v store.CharacterBoardState) []any {
 			return []any{v.CharacterBoardId, v.PanelReleaseBit1, v.PanelReleaseBit2, v.PanelReleaseBit3, v.PanelReleaseBit4, v.LatestVersion}
-		}, "character_board_id, panel_release_bit1, panel_release_bit2, panel_release_bit3, panel_release_bit4, latest_version")
+		}, "character_board_id, panel_release_bit1, panel_release_bit2, panel_release_bit3, panel_release_bit4, latest_version"); err != nil {
+		return err
+	}
 
 	for k, v := range after.CharacterBoardAbilities {
 		if old, ok := before.CharacterBoardAbilities[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_character_board_abilities (user_id, character_id, ability_id, level, latest_version) VALUES (?,?,?,?,?)`,
-				uid, k.CharacterId, k.AbilityId, v.Level, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_character_board_abilities (user_id, character_id, ability_id, level, latest_version) VALUES (?,?,?,?,?)`,
+				uid, k.CharacterId, k.AbilityId, v.Level, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.CharacterBoardAbilities {
 		if _, ok := after.CharacterBoardAbilities[k]; !ok {
-			exec(`DELETE FROM user_character_board_abilities WHERE user_id=? AND character_id=? AND ability_id=?`, uid, k.CharacterId, k.AbilityId)
+			if err := exec(`DELETE FROM user_character_board_abilities WHERE user_id=? AND character_id=? AND ability_id=?`, uid, k.CharacterId, k.AbilityId); err != nil {
+				return err
+			}
 		}
 	}
 
 	for k, v := range after.CharacterBoardStatusUps {
 		if old, ok := before.CharacterBoardStatusUps[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_character_board_status_ups (user_id, character_id, status_calculation_type, hp, attack, vitality, agility, critical_ratio, critical_attack, latest_version) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-				uid, k.CharacterId, k.StatusCalculationType, v.Hp, v.Attack, v.Vitality, v.Agility, v.CriticalRatio, v.CriticalAttack, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_character_board_status_ups (user_id, character_id, status_calculation_type, hp, attack, vitality, agility, critical_ratio, critical_attack, latest_version) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+				uid, k.CharacterId, k.StatusCalculationType, v.Hp, v.Attack, v.Vitality, v.Agility, v.CriticalRatio, v.CriticalAttack, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.CharacterBoardStatusUps {
 		if _, ok := after.CharacterBoardStatusUps[k]; !ok {
-			exec(`DELETE FROM user_character_board_status_ups WHERE user_id=? AND character_id=? AND status_calculation_type=?`, uid, k.CharacterId, k.StatusCalculationType)
+			if err := exec(`DELETE FROM user_character_board_status_ups WHERE user_id=? AND character_id=? AND status_calculation_type=?`, uid, k.CharacterId, k.StatusCalculationType); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffMapInt32(tx, uid, before.CharacterRebirths, after.CharacterRebirths, "user_character_rebirths", "character_id",
+	if err := diffMapInt32(tx, uid, before.CharacterRebirths, after.CharacterRebirths, "user_character_rebirths", "character_id",
 		func(v store.CharacterRebirthState) []any {
 			return []any{v.CharacterId, v.RebirthCount, v.LatestVersion}
 		},
-		"character_id, rebirth_count, latest_version")
-	diffMapInt32(tx, uid, before.CageOrnamentRewards, after.CageOrnamentRewards, "user_cage_ornament_rewards", "cage_ornament_id",
+		"character_id, rebirth_count, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.CageOrnamentRewards, after.CageOrnamentRewards, "user_cage_ornament_rewards", "cage_ornament_id",
 		func(v store.CageOrnamentRewardState) []any {
 			return []any{v.CageOrnamentId, v.AcquisitionDatetime, v.LatestVersion}
 		},
-		"cage_ornament_id, acquisition_datetime, latest_version")
-	diffMapInt32(tx, uid, before.TowerAccumulationRewards, after.TowerAccumulationRewards, "user_event_quest_tower_accumulation_rewards", "event_quest_chapter_id",
+		"cage_ornament_id, acquisition_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.TowerAccumulationRewards, after.TowerAccumulationRewards, "user_event_quest_tower_accumulation_rewards", "event_quest_chapter_id",
 		func(v store.TowerAccumulationRewardState) []any {
 			return []any{v.EventQuestChapterId, v.LatestRewardReceiveQuestMissionClearCount, v.LatestVersion}
 		},
-		"event_quest_chapter_id, latest_reward_receive_quest_mission_clear_count, latest_version")
-	diffMapInt32(tx, uid, before.LabyrinthSeasons, after.LabyrinthSeasons, "user_event_quest_labyrinth_seasons", "event_quest_chapter_id",
+		"event_quest_chapter_id, latest_reward_receive_quest_mission_clear_count, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.LabyrinthSeasons, after.LabyrinthSeasons, "user_event_quest_labyrinth_seasons", "event_quest_chapter_id",
 		func(v store.LabyrinthSeasonState) []any {
 			return []any{v.EventQuestChapterId, v.LastJoinSeasonNumber, v.LastSeasonRewardReceivedSeasonNumber, v.LatestVersion}
 		},
-		"event_quest_chapter_id, last_join_season_number, last_season_reward_received_season_number, latest_version")
+		"event_quest_chapter_id, last_join_season_number, last_season_reward_received_season_number, latest_version"); err != nil {
+		return err
+	}
 	for k, v := range after.LabyrinthStages {
 		if old, ok := before.LabyrinthStages[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_event_quest_labyrinth_stages (user_id, event_quest_chapter_id, stage_order, is_received_stage_clear_reward, accumulation_reward_received_quest_mission_count, latest_version) VALUES (?,?,?,?,?,?)`,
-				uid, k.EventQuestChapterId, k.StageOrder, boolToInt(v.IsReceivedStageClearReward), v.AccumulationRewardReceivedQuestMissionCount, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_event_quest_labyrinth_stages (user_id, event_quest_chapter_id, stage_order, is_received_stage_clear_reward, accumulation_reward_received_quest_mission_count, latest_version) VALUES (?,?,?,?,?,?)`,
+				uid, k.EventQuestChapterId, k.StageOrder, boolToInt(v.IsReceivedStageClearReward), v.AccumulationRewardReceivedQuestMissionCount, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.LabyrinthStages {
 		if _, ok := after.LabyrinthStages[k]; !ok {
-			exec(`DELETE FROM user_event_quest_labyrinth_stages WHERE user_id=? AND event_quest_chapter_id=? AND stage_order=?`, uid, k.EventQuestChapterId, k.StageOrder)
+			if err := exec(`DELETE FROM user_event_quest_labyrinth_stages WHERE user_id=? AND event_quest_chapter_id=? AND stage_order=?`, uid, k.EventQuestChapterId, k.StageOrder); err != nil {
+				return err
+			}
 		}
 	}
-	diffMapInt32(tx, uid, before.ShopItems, after.ShopItems, "user_shop_items", "shop_item_id",
+	if err := diffMapInt32(tx, uid, before.ShopItems, after.ShopItems, "user_shop_items", "shop_item_id",
 		func(v store.UserShopItemState) []any {
 			return []any{v.ShopItemId, v.BoughtCount, v.LatestBoughtCountChangedDatetime, v.LatestVersion}
-		}, "shop_item_id, bought_count, latest_bought_count_changed_datetime, latest_version")
-	diffMapInt32(tx, uid, before.ShopReplaceableLineup, after.ShopReplaceableLineup, "user_shop_replaceable_lineup", "slot_number",
+		}, "shop_item_id, bought_count, latest_bought_count_changed_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.ShopReplaceableLineup, after.ShopReplaceableLineup, "user_shop_replaceable_lineup", "slot_number",
 		func(v store.UserShopReplaceableLineupState) []any {
 			return []any{v.SlotNumber, v.ShopItemId, v.LatestVersion}
 		},
-		"slot_number, shop_item_id, latest_version")
+		"slot_number, shop_item_id, latest_version"); err != nil {
+		return err
+	}
 
 	for k, v := range after.Gimmick.Progress {
 		if old, ok := before.Gimmick.Progress[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_gimmick_progress (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, is_gimmick_cleared, start_datetime, latest_version) VALUES (?,?,?,?,?,?,?)`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, boolToInt(v.IsGimmickCleared), v.StartDatetime, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_gimmick_progress (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, is_gimmick_cleared, start_datetime, latest_version) VALUES (?,?,?,?,?,?,?)`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, boolToInt(v.IsGimmickCleared), v.StartDatetime, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.Gimmick.Progress {
 		if _, ok := after.Gimmick.Progress[k]; !ok {
-			exec(`DELETE FROM user_gimmick_progress WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=? AND gimmick_id=?`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId)
+			if err := exec(`DELETE FROM user_gimmick_progress WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=? AND gimmick_id=?`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId); err != nil {
+				return err
+			}
 		}
 	}
 	for k, v := range after.Gimmick.OrnamentProgress {
 		if old, ok := before.Gimmick.OrnamentProgress[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_gimmick_ornament_progress (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, gimmick_ornament_index, progress_value_bit, base_datetime, latest_version) VALUES (?,?,?,?,?,?,?,?)`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, k.GimmickOrnamentIndex, v.ProgressValueBit, v.BaseDatetime, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_gimmick_ornament_progress (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, gimmick_ornament_index, progress_value_bit, base_datetime, latest_version) VALUES (?,?,?,?,?,?,?,?)`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, k.GimmickOrnamentIndex, v.ProgressValueBit, v.BaseDatetime, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.Gimmick.OrnamentProgress {
 		if _, ok := after.Gimmick.OrnamentProgress[k]; !ok {
-			exec(`DELETE FROM user_gimmick_ornament_progress WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=? AND gimmick_id=? AND gimmick_ornament_index=?`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, k.GimmickOrnamentIndex)
+			if err := exec(`DELETE FROM user_gimmick_ornament_progress WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=? AND gimmick_id=? AND gimmick_ornament_index=?`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, k.GimmickOrnamentIndex); err != nil {
+				return err
+			}
 		}
 	}
 	for k, v := range after.Gimmick.Sequences {
 		if old, ok := before.Gimmick.Sequences[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_gimmick_sequences (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, is_gimmick_sequence_cleared, clear_datetime, latest_version) VALUES (?,?,?,?,?,?)`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, boolToInt(v.IsGimmickSequenceCleared), v.ClearDatetime, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_gimmick_sequences (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, is_gimmick_sequence_cleared, clear_datetime, latest_version) VALUES (?,?,?,?,?,?)`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, boolToInt(v.IsGimmickSequenceCleared), v.ClearDatetime, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.Gimmick.Sequences {
 		if _, ok := after.Gimmick.Sequences[k]; !ok {
-			exec(`DELETE FROM user_gimmick_sequences WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=?`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId)
+			if err := exec(`DELETE FROM user_gimmick_sequences WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=?`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId); err != nil {
+				return err
+			}
 		}
 	}
 	for k, v := range after.Gimmick.Unlocks {
 		if old, ok := before.Gimmick.Unlocks[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_gimmick_unlocks (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, is_unlocked, latest_version) VALUES (?,?,?,?,?,?)`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, boolToInt(v.IsUnlocked), v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_gimmick_unlocks (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, is_unlocked, latest_version) VALUES (?,?,?,?,?,?)`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId, boolToInt(v.IsUnlocked), v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.Gimmick.Unlocks {
 		if _, ok := after.Gimmick.Unlocks[k]; !ok {
-			exec(`DELETE FROM user_gimmick_unlocks WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=? AND gimmick_id=?`,
-				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId)
+			if err := exec(`DELETE FROM user_gimmick_unlocks WHERE user_id=? AND gimmick_sequence_schedule_id=? AND gimmick_sequence_id=? AND gimmick_id=?`,
+				uid, k.GimmickSequenceScheduleId, k.GimmickSequenceId, k.GimmickId); err != nil {
+				return err
+			}
 		}
 	}
 
-	diffMapInt32(tx, uid, before.BigHuntMaxScores, after.BigHuntMaxScores, "user_big_hunt_max_scores", "big_hunt_boss_id",
+	if err := diffMapInt32(tx, uid, before.BigHuntMaxScores, after.BigHuntMaxScores, "user_big_hunt_max_scores", "big_hunt_boss_id",
 		func(v store.BigHuntMaxScore) []any {
 			return []any{0, v.MaxScore, v.MaxScoreUpdateDatetime, v.LatestVersion}
 		},
-		"big_hunt_boss_id, max_score, max_score_update_datetime, latest_version")
-	diffMapInt32(tx, uid, before.BigHuntStatuses, after.BigHuntStatuses, "user_big_hunt_statuses", "big_hunt_boss_id",
+		"big_hunt_boss_id, max_score, max_score_update_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.BigHuntStatuses, after.BigHuntStatuses, "user_big_hunt_statuses", "big_hunt_boss_id",
 		func(v store.BigHuntStatus) []any {
 			return []any{0, v.DailyChallengeCount, v.LatestChallengeDatetime, v.LastDailyRewardReceivedDayVersion, v.LatestVersion}
 		},
-		"big_hunt_boss_id, daily_challenge_count, latest_challenge_datetime, last_daily_reward_received_day_version, latest_version")
+		"big_hunt_boss_id, daily_challenge_count, latest_challenge_datetime, last_daily_reward_received_day_version, latest_version"); err != nil {
+		return err
+	}
 
 	for k, v := range after.BigHuntScheduleMaxScores {
 		if old, ok := before.BigHuntScheduleMaxScores[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_big_hunt_schedule_max_scores (user_id, big_hunt_schedule_id, big_hunt_boss_id, max_score, max_score_update_datetime, latest_version) VALUES (?,?,?,?,?,?)`,
-				uid, k.BigHuntScheduleId, k.BigHuntBossId, v.MaxScore, v.MaxScoreUpdateDatetime, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_big_hunt_schedule_max_scores (user_id, big_hunt_schedule_id, big_hunt_boss_id, max_score, max_score_update_datetime, latest_version) VALUES (?,?,?,?,?,?)`,
+				uid, k.BigHuntScheduleId, k.BigHuntBossId, v.MaxScore, v.MaxScoreUpdateDatetime, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.BigHuntScheduleMaxScores {
 		if _, ok := after.BigHuntScheduleMaxScores[k]; !ok {
-			exec(`DELETE FROM user_big_hunt_schedule_max_scores WHERE user_id=? AND big_hunt_schedule_id=? AND big_hunt_boss_id=?`, uid, k.BigHuntScheduleId, k.BigHuntBossId)
+			if err := exec(`DELETE FROM user_big_hunt_schedule_max_scores WHERE user_id=? AND big_hunt_schedule_id=? AND big_hunt_boss_id=?`, uid, k.BigHuntScheduleId, k.BigHuntBossId); err != nil {
+				return err
+			}
 		}
 	}
 	for k, v := range after.BigHuntWeeklyMaxScores {
 		if old, ok := before.BigHuntWeeklyMaxScores[k]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_big_hunt_weekly_max_scores (user_id, big_hunt_weekly_version, attribute_type, max_score, latest_version) VALUES (?,?,?,?,?)`,
-				uid, k.BigHuntWeeklyVersion, k.AttributeType, v.MaxScore, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_big_hunt_weekly_max_scores (user_id, big_hunt_weekly_version, attribute_type, max_score, latest_version) VALUES (?,?,?,?,?)`,
+				uid, k.BigHuntWeeklyVersion, k.AttributeType, v.MaxScore, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before.BigHuntWeeklyMaxScores {
 		if _, ok := after.BigHuntWeeklyMaxScores[k]; !ok {
-			exec(`DELETE FROM user_big_hunt_weekly_max_scores WHERE user_id=? AND big_hunt_weekly_version=? AND attribute_type=?`, uid, k.BigHuntWeeklyVersion, k.AttributeType)
+			if err := exec(`DELETE FROM user_big_hunt_weekly_max_scores WHERE user_id=? AND big_hunt_weekly_version=? AND attribute_type=?`, uid, k.BigHuntWeeklyVersion, k.AttributeType); err != nil {
+				return err
+			}
 		}
 	}
 	for ver, v := range after.BigHuntWeeklyStatuses {
 		if old, ok := before.BigHuntWeeklyStatuses[ver]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_big_hunt_weekly_statuses (user_id, big_hunt_weekly_version, is_received_weekly_reward, latest_version) VALUES (?,?,?,?)`,
-				uid, ver, boolToInt(v.IsReceivedWeeklyReward), v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_big_hunt_weekly_statuses (user_id, big_hunt_weekly_version, is_received_weekly_reward, latest_version) VALUES (?,?,?,?)`,
+				uid, ver, boolToInt(v.IsReceivedWeeklyReward), v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for ver := range before.BigHuntWeeklyStatuses {
 		if _, ok := after.BigHuntWeeklyStatuses[ver]; !ok {
-			exec(`DELETE FROM user_big_hunt_weekly_statuses WHERE user_id=? AND big_hunt_weekly_version=?`, uid, ver)
+			if err := exec(`DELETE FROM user_big_hunt_weekly_statuses WHERE user_id=? AND big_hunt_weekly_version=?`, uid, ver); err != nil {
+				return err
+			}
 		}
 	}
 	for ver, v := range after.PvpWeeklyResults {
 		if old, ok := before.PvpWeeklyResults[ver]; !ok || old != v {
-			exec(`INSERT OR REPLACE INTO user_pvp_weekly_results (user_id, pvp_weekly_version, pvp_season_id, group_id, final_point, final_rank, latest_version) VALUES (?,?,?,?,?,?,?)`,
-				uid, ver, v.PvpSeasonId, v.GroupId, v.FinalPoint, v.FinalRank, v.LatestVersion)
+			if err := exec(`INSERT OR REPLACE INTO user_pvp_weekly_results (user_id, pvp_weekly_version, pvp_season_id, group_id, final_point, final_rank, latest_version) VALUES (?,?,?,?,?,?,?)`,
+				uid, ver, v.PvpSeasonId, v.GroupId, v.FinalPoint, v.FinalRank, v.LatestVersion); err != nil {
+				return err
+			}
 		}
 	}
 	for ver := range before.PvpWeeklyResults {
 		if _, ok := after.PvpWeeklyResults[ver]; !ok {
-			exec(`DELETE FROM user_pvp_weekly_results WHERE user_id=? AND pvp_weekly_version=?`, uid, ver)
+			if err := exec(`DELETE FROM user_pvp_weekly_results WHERE user_id=? AND pvp_weekly_version=?`, uid, ver); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -1241,7 +1441,7 @@ func bigHuntBattleDetailEqual(a, b store.BigHuntBattleDetail) bool {
 	return true
 }
 
-func diffMapInt32[V comparable](tx *sql.Tx, uid int64, before, after map[int32]V, table, keyCol string, vals func(V) []any, cols string) {
+func diffMapInt32[V comparable](tx *sql.Tx, uid int64, before, after map[int32]V, table, keyCol string, vals func(V) []any, cols string) error {
 	for k, v := range after {
 		if old, ok := before[k]; !ok || old != v {
 			allVals := vals(v)
@@ -1251,17 +1451,23 @@ func diffMapInt32[V comparable](tx *sql.Tx, uid int64, before, after map[int32]V
 			for range allVals {
 				placeholders += ",?"
 			}
-			tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s) VALUES (%s)`, table, cols, placeholders), args...)
+			if _, err := tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s) VALUES (%s)`, table, cols, placeholders), args...); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before {
 		if _, ok := after[k]; !ok {
-			tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k)
+			if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k); err != nil {
+				return err
+			}
 		}
 	}
+
+	return nil
 }
 
-func diffMapStr[V comparable](tx *sql.Tx, uid int64, before, after map[string]V, table, keyCol string, vals func(V) []any, cols string) {
+func diffMapStr[V comparable](tx *sql.Tx, uid int64, before, after map[string]V, table, keyCol string, vals func(V) []any, cols string) error {
 	for k, v := range after {
 		if old, ok := before[k]; !ok || old != v {
 			allVals := vals(v)
@@ -1270,73 +1476,109 @@ func diffMapStr[V comparable](tx *sql.Tx, uid int64, before, after map[string]V,
 			for range allVals {
 				placeholders += ",?"
 			}
-			tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s) VALUES (%s)`, table, cols, placeholders), args...)
+			if _, err := tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s) VALUES (%s)`, table, cols, placeholders), args...); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before {
 		if _, ok := after[k]; !ok {
-			tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k)
+			if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k); err != nil {
+				return err
+			}
 		}
 	}
+
+	return nil
 }
 
-func diffSimpleMap(tx *sql.Tx, uid int64, before, after map[int32]int32, table, keyCol, valCol string) {
+func diffSimpleMap(tx *sql.Tx, uid int64, before, after map[int32]int32, table, keyCol, valCol string) error {
 	for k, v := range after {
 		if old, ok := before[k]; !ok || old != v {
-			tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s, %s) VALUES (?,?,?)`, table, keyCol, valCol), uid, k, v)
+			if _, err := tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s, %s) VALUES (?,?,?)`, table, keyCol, valCol), uid, k, v); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before {
 		if _, ok := after[k]; !ok {
-			tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k)
+			if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k); err != nil {
+				return err
+			}
 		}
 	}
+
+	return nil
 }
 
-func diffInt64Map(tx *sql.Tx, uid int64, before, after map[int32]int64, table, keyCol, valCol string) {
+func diffInt64Map(tx *sql.Tx, uid int64, before, after map[int32]int64, table, keyCol, valCol string) error {
 	for k, v := range after {
 		if old, ok := before[k]; !ok || old != v {
-			tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s, %s) VALUES (?,?,?)`, table, keyCol, valCol), uid, k, v)
+			if _, err := tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s, %s) VALUES (?,?,?)`, table, keyCol, valCol), uid, k, v); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before {
 		if _, ok := after[k]; !ok {
-			tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k)
+			if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k); err != nil {
+				return err
+			}
 		}
 	}
+
+	return nil
 }
 
-func diffBoolMap(tx *sql.Tx, uid int64, before, after map[int32]bool, table, keyCol string) {
+func diffBoolMap(tx *sql.Tx, uid int64, before, after map[int32]bool, table, keyCol string) error {
 	for k := range after {
 		if !before[k] {
-			tx.Exec(fmt.Sprintf(`INSERT OR IGNORE INTO %s (user_id, %s) VALUES (?,?)`, table, keyCol), uid, k)
+			if _, err := tx.Exec(fmt.Sprintf(`INSERT OR IGNORE INTO %s (user_id, %s) VALUES (?,?)`, table, keyCol), uid, k); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before {
 		if !after[k] {
-			tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k)
+			if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k); err != nil {
+				return err
+			}
 		}
 	}
+
+	return nil
 }
 
-func diffTimestampMap(tx *sql.Tx, uid int64, before, after map[int32]int64, table, keyCol string) {
+func diffTimestampMap(tx *sql.Tx, uid int64, before, after map[int32]int64, table, keyCol string) error {
 	for k, v := range after {
 		if old, ok := before[k]; !ok || old != v {
-			tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s, timestamp) VALUES (?,?,?)`, table, keyCol), uid, k, v)
+			if _, err := tx.Exec(fmt.Sprintf(`INSERT OR REPLACE INTO %s (user_id, %s, timestamp) VALUES (?,?,?)`, table, keyCol), uid, k, v); err != nil {
+				return err
+			}
 		}
 	}
 	for k := range before {
 		if _, ok := after[k]; !ok {
-			tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k)
+			if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=? AND %s=?`, table, keyCol), uid, k); err != nil {
+				return err
+			}
 		}
 	}
+
+	return nil
 }
 
-func replaceSliceTable(tx *sql.Tx, uid int64, table string, data map[string][]string, insertFn func(string, []string)) {
-	tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=?`, table), uid)
-	for key, vals := range data {
-		insertFn(key, vals)
+func replaceSliceTable(tx *sql.Tx, uid int64, table string, data map[string][]string, insertFn func(string, []string) error) error {
+	if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE user_id=?`, table), uid); err != nil {
+		return err
 	}
+	for key, vals := range data {
+		if err := insertFn(key, vals); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // suppress unused import

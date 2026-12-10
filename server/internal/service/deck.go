@@ -72,7 +72,8 @@ func (s *DeckServiceServer) RefreshDeckPower(ctx context.Context, req *pb.Refres
 		deckKey := store.DeckKey{DeckType: dt, UserDeckNumber: req.UserDeckNumber}
 		deck, ok := user.Decks[deckKey]
 		if !ok {
-			log.Fatalf("[DeckService] RefreshDeckPower: deck not found")
+			log.Printf("[DeckService] RefreshDeckPower: deck not found deckType=%d deckNumber=%d", req.DeckType, req.UserDeckNumber)
+			return
 		}
 
 		deck.Power = req.DeckPower.Power

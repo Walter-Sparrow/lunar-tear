@@ -9,6 +9,7 @@ package runtime
 
 import (
 	"fmt"
+	"sync"
 	"sync/atomic"
 
 	"lunar-tear/server/internal/campaign"
@@ -18,6 +19,7 @@ import (
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/store"
+	"lunar-tear/server/internal/userdata"
 )
 
 // Catalogs is an immutable snapshot of every catalog and catalog-derived
@@ -57,12 +59,14 @@ type Catalogs struct {
 	DeckPower         *masterdata.DeckPowerCatalog
 	Campaign          *campaign.Catalog
 
+	UserdataRefs *userdata.MasterRefs
 	QuestHandler *questflow.QuestHandler
 	GachaHandler *gacha.GachaHandler
 }
 
 type Holder struct {
 	binPath string
+	mu      sync.Mutex
 	cur     atomic.Pointer[Catalogs]
 }
 
@@ -75,15 +79,25 @@ func NewHolder(binPath string) (*Holder, error) {
 }
 
 func (h *Holder) Reload() error {
-	if err := memorydb.Init(h.binPath); err != nil {
-		return fmt.Errorf("memorydb.Init: %w", err)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	data, err := memorydb.Load(h.binPath)
+	if err != nil {
+		return fmt.Errorf("memorydb.Load: %w", err)
 	}
+
+	prev := memorydb.Activate(data)
 	c, err := buildCatalogs()
 	if err != nil {
+		memorydb.Activate(prev)
 		return fmt.Errorf("buildCatalogs: %w", err)
 	}
+
 	c.MasterDataStamp = memorydb.Stamp()
+	userdata.SetMasterRefs(c.UserdataRefs)
 	h.cur.Store(c)
+
 	return nil
 }
 

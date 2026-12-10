@@ -1,7 +1,7 @@
 package masterdata
 
 import (
-	"log"
+	"fmt"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -25,14 +25,14 @@ func (c *CageOrnamentCatalog) LookupReward(cageOrnamentId int32) (CageOrnamentRe
 	return entry, ok
 }
 
-func LoadCageOrnamentCatalog() *CageOrnamentCatalog {
+func LoadCageOrnamentCatalog() (*CageOrnamentCatalog, error) {
 	ornaments, err := utils.ReadTable[EntityMCageOrnament]("m_cage_ornament")
 	if err != nil {
-		log.Fatalf("load cage ornament table: %v", err)
+		return nil, fmt.Errorf("load cage ornament table: %w", err)
 	}
 	rewards, err := utils.ReadTable[EntityMCageOrnamentReward]("m_cage_ornament_reward")
 	if err != nil {
-		log.Fatalf("load cage ornament reward table: %v", err)
+		return nil, fmt.Errorf("load cage ornament reward table: %w", err)
 	}
 
 	cat := &CageOrnamentCatalog{
@@ -49,5 +49,5 @@ func LoadCageOrnamentCatalog() *CageOrnamentCatalog {
 			Count:          r.Count,
 		}
 	}
-	return cat
+	return cat, nil
 }

@@ -16,8 +16,8 @@ func sortedQuestRecords(user store.UserState) []map[string]any {
 	sort.Ints(ids)
 
 	var replayQuestId int32
-	if user.MainQuest.SavedContext.Active && questHandler != nil {
-		if scene, ok := questHandler.SceneById[user.MainQuest.ProgressQuestSceneId]; ok {
+	if user.MainQuest.SavedContext.Active && masterRefs().questHandler != nil {
+		if scene, ok := masterRefs().questHandler.SceneById[user.MainQuest.ProgressQuestSceneId]; ok {
 			replayQuestId = scene.QuestId
 		}
 	}
@@ -56,7 +56,7 @@ func sortedQuestMissionRecords(user store.UserState) []map[string]any {
 		questMissions[key] = qm
 	}
 	// Force-clear hidden-story quest-missions so their report gimmicks unlock.
-	for _, key := range hiddenStoryRequirements().QuestMissions {
+	for _, key := range masterRefs().hiddenStory.QuestMissions {
 		if existing, ok := questMissions[key]; ok && existing.IsClear {
 			continue
 		}
@@ -134,10 +134,10 @@ func init() {
 		return s
 	})
 	register("IUserMainQuestSeasonRoute", func(user store.UserState) string {
-		if questHandler == nil {
+		if masterRefs().questHandler == nil {
 			return "[]"
 		}
-		pairs := questHandler.SeasonRoutesFor(&user)
+		pairs := masterRefs().questHandler.SeasonRoutesFor(&user)
 		if len(pairs) == 0 {
 			return "[]"
 		}

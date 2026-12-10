@@ -14,7 +14,7 @@ import (
 
 // buildCatalogs runs the full Load*/Build*/Enrich* sequence against whatever
 // memorydb currently holds and returns a fully populated *Catalogs. Called
-// once at startup and again on every reload.
+// once at startup and again on every reload; it publishes nothing itself.
 func buildCatalogs() (*Catalogs, error) {
 	log.Printf("master data loaded (%d tables)", memorydb.TableCount())
 
@@ -35,7 +35,10 @@ func buildCatalogs() (*Catalogs, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quest catalog: %w", err)
 	}
-	sideStoryCatalog := masterdata.LoadSideStoryCatalog()
+	sideStoryCatalog, err := masterdata.LoadSideStoryCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load side story catalog: %w", err)
+	}
 	campaignCatalog, err := campaign.Load()
 	if err != nil {
 		return nil, fmt.Errorf("load campaign catalog: %w", err)
@@ -47,7 +50,6 @@ func buildCatalogs() (*Catalogs, error) {
 	}
 	log.Printf("character rebirth catalog loaded: %d characters", len(characterRebirthCatalog.StepGroupByCharacterId))
 	questHandler := questflow.NewQuestHandler(questCatalog, gameConfig, sideStoryCatalog, campaignCatalog, characterRebirthCatalog)
-	userdata.SetQuestHandler(questHandler)
 
 	gachaEntries, medalInfo, err := masterdata.LoadGachaCatalog()
 	if err != nil {
@@ -92,10 +94,22 @@ func buildCatalogs() (*Catalogs, error) {
 		return nil, fmt.Errorf("load condition resolver: %w", err)
 	}
 
-	cageOrnamentCatalog := masterdata.LoadCageOrnamentCatalog()
-	loginBonusCatalog := masterdata.LoadLoginBonusCatalog()
-	characterViewerCatalog := masterdata.LoadCharacterViewerCatalog(conditionResolver)
-	omikujiCatalog := masterdata.LoadOmikujiCatalog()
+	cageOrnamentCatalog, err := masterdata.LoadCageOrnamentCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load cage ornament catalog: %w", err)
+	}
+	loginBonusCatalog, err := masterdata.LoadLoginBonusCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load login bonus catalog: %w", err)
+	}
+	characterViewerCatalog, err := masterdata.LoadCharacterViewerCatalog(conditionResolver)
+	if err != nil {
+		return nil, fmt.Errorf("load character viewer catalog: %w", err)
+	}
+	omikujiCatalog, err := masterdata.LoadOmikujiCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load omikuji catalog: %w", err)
+	}
 
 	materialCatalog, err := masterdata.LoadMaterialCatalog()
 	if err != nil {
@@ -121,7 +135,6 @@ func buildCatalogs() (*Catalogs, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load costume bonus catalog: %w", err)
 	}
-	userdata.SetCostumeBonusCatalog(costumeBonusCatalog)
 
 	weaponCatalog, err := masterdata.LoadWeaponCatalog(materialCatalog)
 	if err != nil {
@@ -152,9 +165,15 @@ func buildCatalogs() (*Catalogs, error) {
 	}
 	log.Printf("companion catalog loaded: %d companions, %d categories", len(companionCatalog.CompanionById), len(companionCatalog.GoldCostByCategory))
 
-	bigHuntCatalog := masterdata.LoadBigHuntCatalog()
+	bigHuntCatalog, err := masterdata.LoadBigHuntCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load big hunt catalog: %w", err)
+	}
 
-	towerCatalog := masterdata.LoadTowerCatalog()
+	towerCatalog, err := masterdata.LoadTowerCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load tower catalog: %w", err)
+	}
 
 	labyrinthCatalog := masterdata.LoadLabyrinthCatalog()
 
@@ -206,6 +225,7 @@ func buildCatalogs() (*Catalogs, error) {
 		PvpOpponent:       pvpOpponentCatalog,
 		DeckPower:         deckPowerCatalog,
 		Campaign:          campaignCatalog,
+		UserdataRefs:      userdata.NewMasterRefs(questHandler, costumeBonusCatalog, labyrinthCatalog),
 		QuestHandler:      questHandler,
 		GachaHandler:      gachaHandler,
 	}, nil

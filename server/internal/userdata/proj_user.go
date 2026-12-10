@@ -2,10 +2,8 @@ package userdata
 
 import (
 	"sort"
-	"sync"
 
 	"lunar-tear/server/internal/gametime"
-	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
@@ -195,14 +193,12 @@ func sortedTutorialRecords(user store.UserState) []map[string]any {
 	return records
 }
 
-var hiddenStoryRequirements = sync.OnceValue(masterdata.LoadHiddenStoryRequirements)
-
 func sortedMissionRecords(user store.UserState) []map[string]any {
 	missions := make(map[int32]store.UserMissionState, len(user.Missions))
 	for id, m := range user.Missions {
 		missions[id] = m
 	}
-	for _, missionId := range hiddenStoryRequirements().MissionIds {
+	for _, missionId := range masterRefs().hiddenStory.MissionIds {
 		if existing, ok := missions[missionId]; ok && existing.MissionProgressStatusType >= int32(model.MissionProgressStatusTypeClear) {
 			continue
 		}

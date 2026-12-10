@@ -1,6 +1,7 @@
 package masterdata
 
 import (
+	"fmt"
 	"log"
 	"sort"
 
@@ -33,10 +34,10 @@ func (c *CharacterViewerCatalog) ReleasedFieldIds(user store.UserState) []int32 
 	return released
 }
 
-func LoadCharacterViewerCatalog(resolver *ConditionResolver) *CharacterViewerCatalog {
+func LoadCharacterViewerCatalog(resolver *ConditionResolver) (*CharacterViewerCatalog, error) {
 	fields, err := utils.ReadTable[EntityMCharacterViewerField]("m_character_viewer_field")
 	if err != nil {
-		log.Fatalf("load character viewer field table: %v", err)
+		return nil, fmt.Errorf("load character viewer field table: %w", err)
 	}
 
 	cat := &CharacterViewerCatalog{}
@@ -53,5 +54,5 @@ func LoadCharacterViewerCatalog(resolver *ConditionResolver) *CharacterViewerCat
 	})
 
 	log.Printf("character viewer catalog loaded: %d fields", len(cat.fields))
-	return cat
+	return cat, nil
 }

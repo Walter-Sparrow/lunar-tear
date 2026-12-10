@@ -1,6 +1,7 @@
 package masterdata
 
 import (
+	"fmt"
 	"log"
 	"sort"
 
@@ -33,22 +34,22 @@ func (q *SideStoryQuestInfo) SceneIdByType(t model.SideStorySceneIdType) (int32,
 	return 0, false
 }
 
-func LoadSideStoryCatalog() *SideStoryCatalog {
+func LoadSideStoryCatalog() (*SideStoryCatalog, error) {
 	scenes, err := utils.ReadTable[EntityMSideStoryQuestScene]("m_side_story_quest_scene")
 	if err != nil {
-		log.Fatalf("load side story quest scene table: %v", err)
+		return nil, fmt.Errorf("load side story quest scene table: %w", err)
 	}
 	limitContents, err := utils.ReadTable[EntityMSideStoryQuestLimitContent]("m_side_story_quest_limit_content")
 	if err != nil {
-		log.Fatalf("load side story quest limit content table: %v", err)
+		return nil, fmt.Errorf("load side story quest limit content table: %w", err)
 	}
 	seqGroups, err := utils.ReadTable[EntityMEventQuestSequenceGroup]("m_event_quest_sequence_group")
 	if err != nil {
-		log.Fatalf("load event quest sequence group table: %v", err)
+		return nil, fmt.Errorf("load event quest sequence group table: %w", err)
 	}
 	sequences, err := utils.ReadTable[EntityMEventQuestSequence]("m_event_quest_sequence")
 	if err != nil {
-		log.Fatalf("load event quest sequence table: %v", err)
+		return nil, fmt.Errorf("load event quest sequence table: %w", err)
 	}
 
 	seqRows := make(map[int32][]EntityMEventQuestSequence)
@@ -123,5 +124,5 @@ func LoadSideStoryCatalog() *SideStoryCatalog {
 	return &SideStoryCatalog{
 		QuestById:             questById,
 		ChapterByEventQuestId: chapterByEventQuest,
-	}
+	}, nil
 }

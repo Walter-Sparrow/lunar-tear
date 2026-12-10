@@ -52,7 +52,7 @@ func startGRPC(
 	sessionInterceptor := interceptor.NewSessionInterceptor(userStore)
 	diffInterceptor := interceptor.NewDiffInterceptor(userStore, userStore)
 	grpcServer := grpc.NewServer(
-		grpc.ChainUnaryInterceptor(interceptor.Platform, interceptor.Logging, interceptor.TimeSync, sessionInterceptor, diffInterceptor),
+		grpc.ChainUnaryInterceptor(interceptor.Recovery, interceptor.Platform, interceptor.Logging, interceptor.TimeSync, sessionInterceptor, diffInterceptor),
 		grpc.UnknownServiceHandler(interceptor.UnknownService),
 	)
 

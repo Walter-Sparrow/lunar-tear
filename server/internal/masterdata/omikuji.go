@@ -1,7 +1,7 @@
 package masterdata
 
 import (
-	"log"
+	"fmt"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -16,10 +16,10 @@ func (c *OmikujiCatalog) LookupAssetId(omikujiId int32) int32 {
 	return 0
 }
 
-func LoadOmikujiCatalog() *OmikujiCatalog {
+func LoadOmikujiCatalog() (*OmikujiCatalog, error) {
 	entries, err := utils.ReadTable[EntityMOmikuji]("m_omikuji")
 	if err != nil {
-		log.Fatalf("load omikuji table: %v", err)
+		return nil, fmt.Errorf("load omikuji table: %w", err)
 	}
 
 	cat := &OmikujiCatalog{
@@ -28,5 +28,5 @@ func LoadOmikujiCatalog() *OmikujiCatalog {
 	for _, e := range entries {
 		cat.assetIds[e.OmikujiId] = e.OmikujiAssetId
 	}
-	return cat
+	return cat, nil
 }

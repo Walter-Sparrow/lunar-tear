@@ -4,17 +4,10 @@ import (
 	"sort"
 
 	"lunar-tear/server/internal/costumebonus"
-	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
-
-var costumeBonusCatalog *masterdata.CostumeBonusCatalog
-
-func SetCostumeBonusCatalog(c *masterdata.CostumeBonusCatalog) {
-	costumeBonusCatalog = c
-}
 
 var statusCalculationTypes = []model.StatusCalculationType{
 	model.StatusCalculationTypeAdd,
@@ -23,28 +16,28 @@ var statusCalculationTypes = []model.StatusCalculationType{
 
 func init() {
 	register("IUserCharacterCostumeLevelBonus", func(user store.UserState) string {
-		if costumeBonusCatalog == nil {
+		if masterRefs().costumeBonus == nil {
 			return "[]"
 		}
 		s, _ := utils.EncodeJSONMaps(characterCostumeLevelBonusRecords(user)...)
 		return s
 	})
 	register("IUserCostumeLevelBonusReleaseStatus", func(user store.UserState) string {
-		if costumeBonusCatalog == nil {
+		if masterRefs().costumeBonus == nil {
 			return "[]"
 		}
 		s, _ := utils.EncodeJSONMaps(costumeLevelBonusReleaseStatusRecords(user)...)
 		return s
 	})
 	register("IUserCostumeLotteryEffectStatusUp", func(user store.UserState) string {
-		if costumeBonusCatalog == nil {
+		if masterRefs().costumeBonus == nil {
 			return "[]"
 		}
 		s, _ := utils.EncodeJSONMaps(costumeLotteryEffectStatusUpRecords(user)...)
 		return s
 	})
 	register("IUserCostumeLotteryEffectAbility", func(user store.UserState) string {
-		if costumeBonusCatalog == nil {
+		if masterRefs().costumeBonus == nil {
 			return "[]"
 		}
 		s, _ := utils.EncodeJSONMaps(costumeLotteryEffectAbilityRecords(user)...)
@@ -67,7 +60,7 @@ func statBonusRecord(userId int64, calc model.StatusCalculationType, stats costu
 }
 
 func characterCostumeLevelBonusRecords(user store.UserState) []map[string]any {
-	bonuses := costumebonus.LevelBonusesByCharacter(costumeBonusCatalog, user.Costumes)
+	bonuses := costumebonus.LevelBonusesByCharacter(masterRefs().costumeBonus, user.Costumes)
 	characterIds := make([]int, 0, len(bonuses))
 	for characterId := range bonuses {
 		characterIds = append(characterIds, int(characterId))
@@ -87,7 +80,7 @@ func characterCostumeLevelBonusRecords(user store.UserState) []map[string]any {
 }
 
 func costumeLevelBonusReleaseStatusRecords(user store.UserState) []map[string]any {
-	released := costumebonus.ReleasedLevelsByCostumeId(costumeBonusCatalog, user.Costumes)
+	released := costumebonus.ReleasedLevelsByCostumeId(masterRefs().costumeBonus, user.Costumes)
 	costumeIds := make([]int, 0, len(released))
 	for costumeId := range released {
 		costumeIds = append(costumeIds, int(costumeId))
@@ -109,7 +102,7 @@ func costumeLevelBonusReleaseStatusRecords(user store.UserState) []map[string]an
 }
 
 func costumeLotteryEffectStatusUpRecords(user store.UserState) []map[string]any {
-	bonuses := costumebonus.LotteryStatusUpsByCostume(costumeBonusCatalog, user.Costumes, user.CostumeLotteryEffects)
+	bonuses := costumebonus.LotteryStatusUpsByCostume(masterRefs().costumeBonus, user.Costumes, user.CostumeLotteryEffects)
 	uuids := make([]string, 0, len(bonuses))
 	for uuid := range bonuses {
 		uuids = append(uuids, uuid)
@@ -129,7 +122,7 @@ func costumeLotteryEffectStatusUpRecords(user store.UserState) []map[string]any 
 }
 
 func costumeLotteryEffectAbilityRecords(user store.UserState) []map[string]any {
-	abilities := costumebonus.LotteryAbilities(costumeBonusCatalog, user.Costumes, user.CostumeLotteryEffects)
+	abilities := costumebonus.LotteryAbilities(masterRefs().costumeBonus, user.Costumes, user.CostumeLotteryEffects)
 	records := make([]map[string]any, 0, len(abilities))
 	for _, ability := range abilities {
 		records = append(records, map[string]any{

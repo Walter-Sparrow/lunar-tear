@@ -2,18 +2,11 @@ package userdata
 
 import (
 	"sort"
-	"sync"
 
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
-
-var gimmickOrnamentRefs = sync.OnceValue(masterdata.LoadGimmickOrnamentRefs)
-var gimmickSequenceChains = sync.OnceValue(masterdata.LoadGimmickSequenceChains)
-var hiddenSequenceSet = sync.OnceValue(masterdata.LoadHiddenGimmickSequenceIDs)
-var gimmickSequenceRanks = sync.OnceValue(masterdata.LoadGimmickSequenceRanks)
-var birdGimmicks = sync.OnceValue(masterdata.LoadBirdGimmickIDs)
 
 const birdDefaultBaseDatetime int64 = 1577836800000 // 2020-01-01 00:00:00 UTC in ms
 
@@ -42,9 +35,9 @@ func projectActiveChainOrnaments(
 	sizeFn func() int,
 	cap int,
 ) {
-	refs := gimmickOrnamentRefs()
-	chains := gimmickSequenceChains()
-	hiddenSeq := hiddenSequenceSet()
+	refs := masterRefs().gimmickOrnamentRefs
+	chains := masterRefs().gimmickSequenceChains
+	hiddenSeq := masterRefs().hiddenGimmickSequences
 
 	walkChain := func(seqKey store.GimmickSequenceKey) {
 		chain := chains[seqKey.GimmickSequenceId]
@@ -152,7 +145,7 @@ func sortedGimmickOrnamentProgressRecords(user store.UserState) []map[string]any
 		return compareGimmickOrnamentKey(keys[i], keys[j]) < 0
 	})
 
-	birdG := birdGimmicks()
+	birdG := masterRefs().birdGimmicks
 	records := make([]map[string]any, 0, len(keys))
 	for _, key := range keys {
 		progressValueBit := int32(0)
@@ -181,7 +174,7 @@ func sortedGimmickOrnamentProgressRecords(user store.UserState) []map[string]any
 
 func sortedGimmickSequenceRecords(user store.UserState) []map[string]any {
 
-	ranks := gimmickSequenceRanks()
+	ranks := masterRefs().gimmickSequenceRanks
 
 	keys := make([]store.GimmickSequenceKey, 0, len(user.Gimmick.Sequences))
 	for key := range user.Gimmick.Sequences {
