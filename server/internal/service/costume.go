@@ -56,7 +56,7 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 			CostumeId:          costume.CostumeId,
 			CharacterId:        cm.CharacterId,
 			SkillfulWeaponType: cm.SkillfulWeaponType,
-		}, campaign.Filter{NowMillis: nowMillis, UserStatus: campaign.TargetUserStatusAll})
+		}, cat.Campaign.FilterFor(user, nowMillis))
 
 		thresholds, ok := catalog.ExpByRarity[cm.RarityType]
 		if !ok {

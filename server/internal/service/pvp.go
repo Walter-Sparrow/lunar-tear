@@ -44,21 +44,29 @@ func (s *PvpServiceServer) initialPoints(state arenaState, userId int64) (int32,
 		return pvp.InitialPoints, nil
 	}
 
-	cards, err := s.users.LoadUserCards([]int64{userId})
+	user, err := s.users.LoadUser(userId)
 	if err != nil {
-		return 0, fmt.Errorf("load user card: %w", err)
+		return 0, fmt.Errorf("load user for starting points: %w", err)
 	}
 
-	return pvp.SeasonStartPoints(cards[userId].MaxDeckPower), nil
+	return pvp.SeasonStartPoints(pvp.BestDeckPower(user, opponentCatalogs(state.cat))), nil
 }
 
 func (s *PvpServiceServer) ensureEntry(state arenaState, userId int64) (store.PvpSeasonEntry, error) {
+	entry, found, err := s.arena.PvpEntry(state.season.PvpSeasonId, userId)
+	if err != nil {
+		return entry, fmt.Errorf("load pvp entry: %w", err)
+	}
+	if found {
+		return entry, nil
+	}
+
 	initialPoints, err := s.initialPoints(state, userId)
 	if err != nil {
 		return store.PvpSeasonEntry{}, err
 	}
 
-	entry, err := s.arena.EnsurePvpEntry(state.season.PvpSeasonId, userId, initialPoints, state.nowMillis)
+	entry, err = s.arena.EnsurePvpEntry(state.season.PvpSeasonId, userId, initialPoints, state.nowMillis)
 	if err != nil {
 		return entry, fmt.Errorf("ensure pvp entry: %w", err)
 	}

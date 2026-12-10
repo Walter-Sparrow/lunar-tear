@@ -24,6 +24,20 @@ var seasonStartBrackets = []seasonStartBracket{
 	{0, 18000},
 }
 
+// The client reports the best force over every deck of the player, whatever its type (CalculatorDeck.UpdateBestDeckPowerAsync
+// takes the highest DataDeck.Power of CreateDataDeckList), and the server keeps the highest report; the stored
+// value is stale or a placeholder, so the force is computed here.
+func BestDeckPower(user store.UserState, cat OpponentCatalogs) int32 {
+	var best int32
+	for key := range user.Decks {
+		if card, usable := OpponentCardOf(user, key, cat); usable {
+			best = max(best, card.DeckPower)
+		}
+	}
+
+	return best
+}
+
 func SeasonStartPoints(maxDeckPower int32) int32 {
 	for _, bracket := range seasonStartBrackets {
 		if maxDeckPower >= bracket.minDeckPower {

@@ -250,6 +250,16 @@ func load1to1(l *userLoader, u *store.UserState) {
 		&isTicket, &u.Explore.PlayingExploreId, &u.Explore.LatestPlayDatetime, &u.Explore.LatestVersion)
 	u.Explore.IsUseExploreTicket = isTicket != 0
 
+	l.oneOptional("user_beginner_campaign", `SELECT beginner_campaign_id, campaign_register_datetime, latest_version
+		FROM user_beginner_campaign WHERE user_id=?`,
+		&u.BeginnerCampaign.BeginnerCampaignId, &u.BeginnerCampaign.CampaignRegisterDatetime,
+		&u.BeginnerCampaign.LatestVersion)
+
+	l.oneOptional("user_comeback_campaign", `SELECT comeback_campaign_id, comeback_datetime, latest_version
+		FROM user_comeback_campaign WHERE user_id=?`,
+		&u.ComebackCampaign.ComebackCampaignId, &u.ComebackCampaign.ComebackDatetime,
+		&u.ComebackCampaign.LatestVersion)
+
 	l.one("user_shop_replaceable", `SELECT lineup_update_count, latest_lineup_update_datetime, latest_version
 		FROM user_shop_replaceable WHERE user_id=?`,
 		&u.ShopReplaceable.LineupUpdateCount, &u.ShopReplaceable.LatestLineupUpdateDatetime,

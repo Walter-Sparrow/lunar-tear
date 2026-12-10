@@ -220,10 +220,7 @@ func (s *PvpServiceServer) candidatePool(userId int64, state arenaState, own sto
 		return nil, fmt.Errorf("load pvp bot candidates: %w", err)
 	}
 
-	initialRank, err := s.arena.PvpRankForPoint(state.season.PvpSeasonId, pvp.InitialPoints)
-	if err != nil {
-		return nil, fmt.Errorf("load initial pvp rank: %w", err)
-	}
+	startRanks := map[int32]int32{}
 
 	pool := make([]pvp.Candidate, 0, len(candidates)+len(bots))
 	for _, candidate := range candidates {
@@ -233,7 +230,14 @@ func (s *PvpServiceServer) candidatePool(userId int64, state arenaState, own sto
 
 		points, rank := candidate.PvpPoint, candidate.Rank
 		if !candidate.HasEntry {
-			points, rank = pvp.InitialPoints, initialRank
+			var err error
+			if points, err = s.initialPoints(state, candidate.UserId); err != nil {
+				return nil, err
+			}
+
+			if rank, err = s.startRank(state, points, startRanks); err != nil {
+				return nil, err
+			}
 		}
 
 		grade, _ := pvp.GradeFor(state.cat.Pvp, state.season.PvpGradeGroupId, points)
@@ -250,6 +254,20 @@ func (s *PvpServiceServer) candidatePool(userId int64, state arenaState, own sto
 	}
 
 	return pool, nil
+}
+
+func (s *PvpServiceServer) startRank(state arenaState, points int32, known map[int32]int32) (int32, error) {
+	if rank, ok := known[points]; ok {
+		return rank, nil
+	}
+
+	rank, err := s.arena.PvpRankForPoint(state.season.PvpSeasonId, points)
+	if err != nil {
+		return 0, fmt.Errorf("load starting pvp rank: %w", err)
+	}
+	known[points] = rank
+
+	return rank, nil
 }
 
 func slotId(slot store.PvpMatchingSlot) int64 {

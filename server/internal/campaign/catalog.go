@@ -8,8 +8,10 @@ import (
 )
 
 type Catalog struct {
-	enhance []enhanceRow
-	quest   []questRow
+	enhance  []enhanceRow
+	quest    []questRow
+	beginner []masterdata.EntityMBeginnerCampaign
+	comeback []masterdata.EntityMComebackCampaign
 }
 
 type enhanceRow struct {
@@ -50,7 +52,15 @@ func Load() (*Catalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quest campaigns: %w", err)
 	}
-	return &Catalog{enhance: enhance, quest: quest}, nil
+	beginner, err := utils.ReadTable[masterdata.EntityMBeginnerCampaign]("m_beginner_campaign")
+	if err != nil {
+		return nil, fmt.Errorf("load beginner campaigns: %w", err)
+	}
+	comeback, err := utils.ReadTable[masterdata.EntityMComebackCampaign]("m_comeback_campaign")
+	if err != nil {
+		return nil, fmt.Errorf("load comeback campaigns: %w", err)
+	}
+	return &Catalog{enhance: enhance, quest: quest, beginner: beginner, comeback: comeback}, nil
 }
 
 func (c *Catalog) EnhanceCount() int { return len(c.enhance) }
@@ -156,15 +166,23 @@ func loadQuestRows() ([]questRow, error) {
 }
 
 func (r enhanceRow) isActive(f Filter) bool {
-	if f.NowMillis < r.startMillis || f.NowMillis > r.endMillis {
-		return false
-	}
-	return r.userStatus == TargetUserStatusAll || r.userStatus == f.UserStatus
+	return isActiveFor(f, r.startMillis, r.endMillis, r.userStatus)
 }
 
 func (r questRow) isActive(f Filter) bool {
-	if f.NowMillis < r.startMillis || f.NowMillis > r.endMillis {
+	return isActiveFor(f, r.startMillis, r.endMillis, r.userStatus)
+}
+
+// CalculatorCampaign.IsValidCampaign judges a status campaign by the moment the user's status began, not by now.
+func isActiveFor(f Filter, startMillis, endMillis int64, userStatus TargetUserStatusType) bool {
+	if f.NowMillis < startMillis || f.NowMillis > endMillis {
 		return false
 	}
-	return r.userStatus == TargetUserStatusAll || r.userStatus == f.UserStatus
+	if userStatus == TargetUserStatusAll {
+		return true
+	}
+
+	since, held := f.StatusSince[userStatus]
+
+	return held && since >= startMillis && since <= endMillis
 }

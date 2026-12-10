@@ -174,7 +174,7 @@ func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef master
 	var drops []RewardGrant
 	var dropRate campaign.DropRateMul
 	if h.Campaigns != nil {
-		dropRate = h.Campaigns.QuestDropRate(target, h.campaignFilter(nowMillis))
+		dropRate = h.Campaigns.QuestDropRate(target, h.campaignFilter(user, nowMillis))
 	}
 	if questDef.QuestPickupRewardGroupId != 0 {
 		dropIds := h.PickupRewardIdsByGroupId[questDef.QuestPickupRewardGroupId]
@@ -200,7 +200,7 @@ func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef master
 			}
 		}
 	}
-	drops = h.appendBonusDrops(drops, target, nowMillis)
+	drops = h.appendBonusDrops(user, drops, target, nowMillis)
 
 	return h.appendDeckBonusDrops(drops, user, questDef, userDeckNumber, nowMillis)
 }
@@ -316,7 +316,7 @@ func (h *QuestHandler) applyExpAndGoldRewards(user *store.UserState, questId int
 
 	h.applyExpRewards(user, questId, user.Quests[questId].UserDeckNumber, nowMillis)
 
-	if gold := h.clearGoldWithCampaign(questDef.Gold, target, nowMillis); gold != 0 {
+	if gold := h.clearGoldWithCampaign(user, questDef.Gold, target, nowMillis); gold != 0 {
 		user.ConsumableItems[h.Config.ConsumableItemIdForGold] += gold
 		log.Printf("[applyQuestRewards] questId=%d gold: +%d -> total=%d", questId, gold, user.ConsumableItems[h.Config.ConsumableItemIdForGold])
 	}

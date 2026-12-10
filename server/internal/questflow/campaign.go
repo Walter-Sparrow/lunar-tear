@@ -3,6 +3,7 @@ package questflow
 import (
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
 )
 
 func (h *QuestHandler) targetForMain(questId int32) campaign.QuestTarget {
@@ -43,29 +44,29 @@ func (h *QuestHandler) targetForQuestType(questType model.QuestType, chapterId, 
 	}
 }
 
-func (h *QuestHandler) campaignFilter(nowMillis int64) campaign.Filter {
-	return campaign.Filter{NowMillis: nowMillis, UserStatus: campaign.TargetUserStatusAll}
+func (h *QuestHandler) campaignFilter(user *store.UserState, nowMillis int64) campaign.Filter {
+	return h.Campaigns.FilterFor(user, nowMillis)
 }
 
-func (h *QuestHandler) staminaWithCampaign(baseStamina int32, t campaign.QuestTarget, nowMillis int64) int32 {
+func (h *QuestHandler) staminaWithCampaign(user *store.UserState, baseStamina int32, t campaign.QuestTarget, nowMillis int64) int32 {
 	if h.Campaigns == nil {
 		return baseStamina
 	}
-	return h.Campaigns.QuestStamina(t, h.campaignFilter(nowMillis)).Apply(baseStamina)
+	return h.Campaigns.QuestStamina(t, h.campaignFilter(user, nowMillis)).Apply(baseStamina)
 }
 
-func (h *QuestHandler) clearGoldWithCampaign(baseGold int32, t campaign.QuestTarget, nowMillis int64) int32 {
+func (h *QuestHandler) clearGoldWithCampaign(user *store.UserState, baseGold int32, t campaign.QuestTarget, nowMillis int64) int32 {
 	if h.Campaigns == nil {
 		return baseGold
 	}
-	return h.Campaigns.QuestClearGold(t, h.campaignFilter(nowMillis)).Apply(baseGold)
+	return h.Campaigns.QuestClearGold(t, h.campaignFilter(user, nowMillis)).Apply(baseGold)
 }
 
-func (h *QuestHandler) appendBonusDrops(drops []RewardGrant, t campaign.QuestTarget, nowMillis int64) []RewardGrant {
+func (h *QuestHandler) appendBonusDrops(user *store.UserState, drops []RewardGrant, t campaign.QuestTarget, nowMillis int64) []RewardGrant {
 	if h.Campaigns == nil {
 		return drops
 	}
-	for _, bd := range h.Campaigns.QuestBonusDrops(t, h.campaignFilter(nowMillis)) {
+	for _, bd := range h.Campaigns.QuestBonusDrops(t, h.campaignFilter(user, nowMillis)) {
 		drops = append(drops, RewardGrant{
 			PossessionType: model.PossessionType(bd.PossessionType),
 			PossessionId:   bd.PossessionId,
@@ -73,4 +74,11 @@ func (h *QuestHandler) appendBonusDrops(drops []RewardGrant, t campaign.QuestTar
 		})
 	}
 	return drops
+}
+
+func (h *QuestHandler) registerBeginnerCampaign(user *store.UserState, clearedQuestId int32, nowMillis int64) {
+	if h.Campaigns == nil {
+		return
+	}
+	h.Campaigns.RegisterBeginner(user, clearedQuestId, nowMillis)
 }

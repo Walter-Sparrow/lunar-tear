@@ -122,6 +122,9 @@ type UserState struct {
 	CharacterRebirths           map[int32]CharacterRebirthState
 	QuestAutoOrbit              QuestAutoOrbitState
 
+	BeginnerCampaign BeginnerCampaignState
+	ComebackCampaign ComebackCampaignState
+
 	PvpStatus        PvpStatusState
 	PvpDefenseDeck   PvpDefenseDeckState
 	PvpWeeklyResults map[int64]PvpWeeklyResultState
@@ -1077,6 +1080,19 @@ type UserShopItemState struct {
 	BoughtCount                      int32
 	LatestBoughtCountChangedDatetime int64
 	LatestVersion                    int64
+}
+
+// A user has a campaign row only once registered: an id of 0 means none.
+type BeginnerCampaignState struct {
+	BeginnerCampaignId       int32
+	CampaignRegisterDatetime int64
+	LatestVersion            int64
+}
+
+type ComebackCampaignState struct {
+	ComebackCampaignId int32
+	ComebackDatetime   int64
+	LatestVersion      int64
 }
 
 type UserShopReplaceableState struct {

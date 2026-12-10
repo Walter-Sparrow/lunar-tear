@@ -78,7 +78,10 @@ func (s *UserServiceServer) Auth(ctx context.Context, req *pb.AuthUserRequest) (
 	}
 
 	nowMillis := gametime.NowMillis()
+	cat := s.holder.Get()
 	user, err := s.users.UpdateUser(session.UserId, func(user *store.UserState) {
+		cat.Campaign.RegisterComeback(user, nowMillis)
+
 		if user.Login.LastLoginDatetime < gametime.StartOfDayMillisAt(nowMillis) {
 			user.Login.TotalLoginCount++
 			store.RecordPlayActivity(user, model.PlayHistoryTypeDaysLoggedIn, nowMillis)

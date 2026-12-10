@@ -146,6 +146,18 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		uid, u.ShopReplaceable.LineupUpdateCount, u.ShopReplaceable.LatestLineupUpdateDatetime, u.ShopReplaceable.LatestVersion); err != nil {
 		return err
 	}
+	if u.BeginnerCampaign.BeginnerCampaignId != 0 {
+		if err := exec(`INSERT INTO user_beginner_campaign (user_id, beginner_campaign_id, campaign_register_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, u.BeginnerCampaign.BeginnerCampaignId, u.BeginnerCampaign.CampaignRegisterDatetime, u.BeginnerCampaign.LatestVersion); err != nil {
+			return err
+		}
+	}
+	if u.ComebackCampaign.ComebackCampaignId != 0 {
+		if err := exec(`INSERT INTO user_comeback_campaign (user_id, comeback_campaign_id, comeback_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, u.ComebackCampaign.ComebackCampaignId, u.ComebackCampaign.ComebackDatetime, u.ComebackCampaign.LatestVersion); err != nil {
+			return err
+		}
+	}
 
 	var obtainItemId, obtainCount sql.NullInt64
 	if u.Gacha.ConvertedGachaMedal.ObtainPossession != nil {
@@ -745,6 +757,18 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 	if before.Explore != after.Explore {
 		if err := exec(`UPDATE user_explore SET is_use_explore_ticket=?, playing_explore_id=?, latest_play_datetime=?, latest_version=? WHERE user_id=?`,
 			boolToInt(after.Explore.IsUseExploreTicket), after.Explore.PlayingExploreId, after.Explore.LatestPlayDatetime, after.Explore.LatestVersion, uid); err != nil {
+			return err
+		}
+	}
+	if before.BeginnerCampaign != after.BeginnerCampaign {
+		if err := exec(`INSERT OR REPLACE INTO user_beginner_campaign (user_id, beginner_campaign_id, campaign_register_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, after.BeginnerCampaign.BeginnerCampaignId, after.BeginnerCampaign.CampaignRegisterDatetime, after.BeginnerCampaign.LatestVersion); err != nil {
+			return err
+		}
+	}
+	if before.ComebackCampaign != after.ComebackCampaign {
+		if err := exec(`INSERT OR REPLACE INTO user_comeback_campaign (user_id, comeback_campaign_id, comeback_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, after.ComebackCampaign.ComebackCampaignId, after.ComebackCampaign.ComebackDatetime, after.ComebackCampaign.LatestVersion); err != nil {
 			return err
 		}
 	}

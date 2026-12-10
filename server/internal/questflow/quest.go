@@ -75,7 +75,7 @@ func (h *QuestHandler) handleQuestStartInternal(user *store.UserState, questId i
 
 	h.initQuestState(user, questId)
 	if quest.Stamina > 0 {
-		stamina := h.staminaWithCampaign(quest.Stamina, h.targetForMain(questId), nowMillis)
+		stamina := h.staminaWithCampaign(user, quest.Stamina, h.targetForMain(questId), nowMillis)
 		store.ConsumeStamina(user, stamina, h.MaxStaminaByLevel[user.Status.Level]*1000, nowMillis)
 	}
 
@@ -127,6 +127,7 @@ func (h *QuestHandler) handleQuestStartInternal(user *store.UserState, questId i
 		questState.ClearCount = 1
 		questState.DailyClearCount = 1
 		questState.LastClearDatetime = nowMillis
+		h.registerBeginnerCampaign(user, questId, nowMillis)
 		if sceneIds := h.SceneIdsByQuestId[questId]; len(sceneIds) > 0 {
 			firstSceneId := sceneIds[0]
 			prevSceneId := user.MainQuest.CurrentQuestSceneId
@@ -226,6 +227,7 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, t
 	questState = recordClears(questState, 1, nowMillis)
 	questState.IsBattleOnly = false
 	user.Quests[questId] = questState
+	h.registerBeginnerCampaign(user, questId, nowMillis)
 }
 
 func (h *QuestHandler) finalizeChainPreviousQuest(user *store.UserState, questId int32, nowMillis int64) {
@@ -245,6 +247,7 @@ func (h *QuestHandler) finalizeChainPreviousQuest(user *store.UserState, questId
 	questState = recordClears(questState, 1, nowMillis)
 	questState.IsBattleOnly = false
 	user.Quests[questId] = questState
+	h.registerBeginnerCampaign(user, questId, nowMillis)
 	h.clearQuestMissions(user, questId, nowMillis)
 	log.Printf("[HandleMainQuestSceneProgress] finalized chain-previous quest %d (cleared)", questId)
 }
@@ -296,7 +299,7 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 		}
 	}
 
-	consumed := h.staminaWithCampaign(quest.Stamina, h.targetForMain(questId), nowMillis)
+	consumed := h.staminaWithCampaign(user, quest.Stamina, h.targetForMain(questId), nowMillis)
 	if isRetired && !isAnnihilated && consumed > 1 {
 		refund := consumed - 1
 		maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
@@ -346,7 +349,7 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId int32, que
 
 	target := h.targetForQuestType(questType, chapterId, questId)
 	maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
-	perSkipStamina := h.staminaWithCampaign(questDef.Stamina, target, nowMillis)
+	perSkipStamina := h.staminaWithCampaign(user, questDef.Stamina, target, nowMillis)
 	store.ConsumeStamina(user, perSkipStamina*skipCount, maxMillis, nowMillis)
 
 	skipTicketId := h.Config.ConsumableItemIdForQuestSkipTicket
@@ -355,7 +358,7 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId int32, que
 		user.ConsumableItems[skipTicketId] = 0
 	}
 	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
-	gold := h.clearGoldWithCampaign(questDef.Gold, target, nowMillis)
+	gold := h.clearGoldWithCampaign(user, questDef.Gold, target, nowMillis)
 	var allDrops []RewardGrant
 	for range skipCount {
 		drops := h.computeDropRewards(user, questDef, target, userDeckNumber, nowMillis)

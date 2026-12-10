@@ -101,6 +101,8 @@ func FullClientTableMap(user store.UserState) map[string]string {
 		"IUserBigHuntScheduleMaxScore":            projectTable("IUserBigHuntScheduleMaxScore", user),
 		"IUserBigHuntWeeklyMaxScore":              projectTable("IUserBigHuntWeeklyMaxScore", user),
 		"IUserBigHuntWeeklyStatus":                projectTable("IUserBigHuntWeeklyStatus", user),
+		"IUserBeginnerCampaign":                   projectTable("IUserBeginnerCampaign", user),
+		"IUserComebackCampaign":                   projectTable("IUserComebackCampaign", user),
 		"IUserPvpStatus":                          projectTable("IUserPvpStatus", user),
 		"IUserPvpDefenseDeck":                     projectTable("IUserPvpDefenseDeck", user),
 		"IUserPvpWeeklyResult":                    projectTable("IUserPvpWeeklyResult", user),
