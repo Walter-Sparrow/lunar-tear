@@ -37,7 +37,7 @@ func (h *QuestHandler) HandleBigHuntQuestFinish(user *store.UserState, questId i
 	target := h.targetForBigHunt(questId)
 	var outcome FinishOutcome
 	if !isRetired && !isAnnihilated {
-		outcome = h.evaluateFinishOutcome(user, questId, target, nowMillis)
+		outcome = h.evaluateFinishOutcome(user, questId, target, false, nowMillis)
 		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, false)
 	}
 

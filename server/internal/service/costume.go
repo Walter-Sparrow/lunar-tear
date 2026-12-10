@@ -6,8 +6,6 @@ import (
 	"log"
 	"math/rand"
 
-	"github.com/google/uuid"
-
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gametime"
@@ -151,90 +149,13 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
 		user.Costumes[req.UserCostumeUuid] = costume
 		log.Printf("[CostumeService] Awaken: costumeId=%d awakenCount=%d", costume.CostumeId, nextStep)
 
-		effectSteps, ok := catalog.AwakenEffectsByGroupAndStep[awakenRow.CostumeAwakenEffectGroupId]
-		if !ok {
-			return
-		}
-		effect, ok := effectSteps[nextStep]
-		if !ok {
-			return
-		}
-
-		switch model.CostumeAwakenEffectType(effect.CostumeAwakenEffectType) {
-		case model.CostumeAwakenEffectTypeStatusUp:
-			applyCostumeAwakenStatusUp(catalog, user, req.UserCostumeUuid, effect.CostumeAwakenEffectId, nowMillis)
-		case model.CostumeAwakenEffectTypeAbility:
-			log.Printf("[CostumeService] Awaken: ability effect id=%d (client-resolved)", effect.CostumeAwakenEffectId)
-		case model.CostumeAwakenEffectTypeItemAcquire:
-			applyCostumeAwakenItemAcquire(catalog, user, effect.CostumeAwakenEffectId, nowMillis)
-		default:
-			log.Printf("[CostumeService] Awaken: unknown effect type=%d", effect.CostumeAwakenEffectType)
-		}
+		catalog.ApplyAwakenEffect(user, req.UserCostumeUuid, costume.CostumeId, nextStep, nowMillis)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume awaken: %w", err)
 	}
 
 	return &pb.AwakenResponse{}, nil
-}
-
-func applyCostumeAwakenStatusUp(catalog *masterdata.CostumeCatalog, user *store.UserState, costumeUuid string, statusUpGroupId int32, nowMillis int64) {
-	rows, ok := catalog.AwakenStatusUpByGroup[statusUpGroupId]
-	if !ok {
-		log.Printf("[CostumeService] Awaken: status up group %d not found", statusUpGroupId)
-		return
-	}
-
-	for _, row := range rows {
-		calcType := model.StatusCalculationType(row.StatusCalculationType)
-		key := store.CostumeAwakenStatusKey{
-			UserCostumeUuid:       costumeUuid,
-			StatusCalculationType: calcType,
-		}
-		state := user.CostumeAwakenStatusUps[key]
-		state.UserCostumeUuid = costumeUuid
-		state.StatusCalculationType = calcType
-
-		switch model.StatusKindType(row.StatusKindType) {
-		case model.StatusKindTypeHp:
-			state.Hp += row.EffectValue
-		case model.StatusKindTypeAttack:
-			state.Attack += row.EffectValue
-		case model.StatusKindTypeVitality:
-			state.Vitality += row.EffectValue
-		case model.StatusKindTypeAgility:
-			state.Agility += row.EffectValue
-		case model.StatusKindTypeCriticalRatio:
-			state.CriticalRatio += row.EffectValue
-		case model.StatusKindTypeCriticalAttack:
-			state.CriticalAttack += row.EffectValue
-		}
-
-		state.LatestVersion = nowMillis
-		user.CostumeAwakenStatusUps[key] = state
-	}
-}
-
-func applyCostumeAwakenItemAcquire(catalog *masterdata.CostumeCatalog, user *store.UserState, itemAcquireId int32, nowMillis int64) {
-	acq, ok := catalog.AwakenItemAcquireById[itemAcquireId]
-	if !ok {
-		log.Printf("[CostumeService] Awaken: item acquire id=%d not found", itemAcquireId)
-		return
-	}
-
-	for _, t := range user.Thoughts {
-		if t.ThoughtId == acq.PossessionId {
-			return
-		}
-	}
-	key := uuid.New().String()
-	user.Thoughts[key] = store.ThoughtState{
-		UserThoughtUuid:     key,
-		ThoughtId:           acq.PossessionId,
-		AcquisitionDatetime: nowMillis,
-		LatestVersion:       nowMillis,
-	}
-	log.Printf("[CostumeService] Awaken: granted thought id=%d", acq.PossessionId)
 }
 
 func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.EnhanceActiveSkillRequest) (*pb.EnhanceActiveSkillResponse, error) {

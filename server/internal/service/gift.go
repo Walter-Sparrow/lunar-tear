@@ -10,7 +10,9 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 
 	"github.com/google/uuid"
@@ -22,10 +24,11 @@ type GiftServiceServer struct {
 	pb.UnimplementedGiftServiceServer
 	users    store.UserRepository
 	sessions store.SessionRepository
+	holder   *runtime.Holder
 }
 
-func NewGiftServiceServer(users store.UserRepository, sessions store.SessionRepository) *GiftServiceServer {
-	return &GiftServiceServer{users: users, sessions: sessions}
+func NewGiftServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder) *GiftServiceServer {
+	return &GiftServiceServer{users: users, sessions: sessions, holder: holder}
 }
 
 const giftLifetime = 30 * 24 * time.Hour
@@ -48,21 +51,40 @@ func addGift(user *store.UserState, possessionType, possessionId, count int32, t
 func (s *GiftServiceServer) ReceiveGift(ctx context.Context, req *pb.ReceiveGiftRequest) (*pb.ReceiveGiftResponse, error) {
 	log.Printf("[GiftService] ReceiveGift: giftUuids=%d", len(req.UserGiftUuid))
 
+	cat := s.holder.Get()
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	received := make([]string, 0, len(req.UserGiftUuid))
+	expired := []string{}
+	overflow := []string{}
+
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		nowMillis := gametime.NowMillis()
 		remaining := make([]store.NotReceivedGiftState, 0, len(user.Gifts.NotReceived))
 		for _, gift := range user.Gifts.NotReceived {
-			if slices.Contains(req.UserGiftUuid, gift.UserGiftUuid) {
-				received = append(received, gift.UserGiftUuid)
-				user.Gifts.Received = append(user.Gifts.Received, store.ReceivedGiftState{
-					GiftCommon:       gift.GiftCommon,
-					ReceivedDatetime: nowMillis,
-				})
+			if !slices.Contains(req.UserGiftUuid, gift.UserGiftUuid) {
+				remaining = append(remaining, gift)
 				continue
 			}
-			remaining = append(remaining, gift)
+
+			if gift.ExpirationDatetime != 0 && gift.ExpirationDatetime < nowMillis {
+				expired = append(expired, gift.UserGiftUuid)
+				remaining = append(remaining, gift)
+				continue
+			}
+
+			possessionType := model.PossessionType(gift.GiftCommon.PossessionType)
+			if isPossessionAtLimit(user, cat.GameConfig, possessionType) {
+				overflow = append(overflow, gift.UserGiftUuid)
+				remaining = append(remaining, gift)
+				continue
+			}
+
+			cat.QuestHandler.Granter.GrantFull(user, possessionType, gift.GiftCommon.PossessionId, gift.GiftCommon.Count, nowMillis)
+			received = append(received, gift.UserGiftUuid)
+			user.Gifts.Received = append(user.Gifts.Received, store.ReceivedGiftState{
+				GiftCommon:       gift.GiftCommon,
+				ReceivedDatetime: nowMillis,
+			})
 		}
 		user.Gifts.NotReceived = remaining
 		user.Notifications.GiftNotReceiveCount = int32(len(user.Gifts.NotReceived))
@@ -77,9 +99,20 @@ func (s *GiftServiceServer) ReceiveGift(ctx context.Context, req *pb.ReceiveGift
 
 	return &pb.ReceiveGiftResponse{
 		ReceivedGiftUuid: received,
-		ExpiredGiftUuid:  []string{},
-		OverflowGiftUuid: []string{},
+		ExpiredGiftUuid:  expired,
+		OverflowGiftUuid: overflow,
 	}, nil
+}
+
+func isPossessionAtLimit(user *store.UserState, config *masterdata.GameConfig, possessionType model.PossessionType) bool {
+	switch possessionType {
+	case model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced:
+		return int32(len(user.Weapons)) >= config.PossessionCountLimitWeapon
+	case model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
+		return int32(len(user.Parts)) >= config.PossessionCountLimitParts
+	}
+
+	return false
 }
 
 func (s *GiftServiceServer) GetGiftList(ctx context.Context, req *pb.GetGiftListRequest) (*pb.GetGiftListResponse, error) {

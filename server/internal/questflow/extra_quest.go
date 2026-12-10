@@ -44,7 +44,7 @@ func (h *QuestHandler) HandleExtraQuestFinish(user *store.UserState, questId int
 	target := h.targetForExtra(questId)
 	var outcome FinishOutcome
 	if !isRetired && !isAnnihilated {
-		outcome = h.evaluateFinishOutcome(user, questId, target, nowMillis)
+		outcome = h.evaluateFinishOutcome(user, questId, target, false, nowMillis)
 		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, false)
 	}
 

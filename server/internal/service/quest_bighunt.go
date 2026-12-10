@@ -331,7 +331,7 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 		if maxScore <= 0 {
 			return
 		}
-		items := catalog.CollectNewRewards(rewardGroupId, 0, maxScore)
+		items := catalog.CollectReachedTierRewards(rewardGroupId, maxScore)
 		for n := int32(0); n < req.SkipCount; n++ {
 			for _, item := range items {
 				granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
@@ -516,7 +516,7 @@ func resolveBigHuntWeeklyRewards(catalog *masterdata.BigHuntCatalog, user store.
 			AttributeType:        boss.AttributeType,
 		}
 		maxScore := user.BigHuntWeeklyMaxScores[weekKey].MaxScore
-		for _, item := range catalog.CollectNewRewards(rewardGroupId, 0, maxScore) {
+		for _, item := range catalog.CollectReachedTierRewards(rewardGroupId, maxScore) {
 			rewards = append(rewards, &pb.BigHuntReward{
 				PossessionType: item.PossessionType,
 				PossessionId:   item.PossessionId,

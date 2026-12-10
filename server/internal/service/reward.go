@@ -63,7 +63,7 @@ func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *empty
 			if maxScore <= 0 {
 				continue
 			}
-			items := bhCatalog.CollectNewRewards(rewardGroupId, 0, maxScore)
+			items := bhCatalog.CollectReachedTierRewards(rewardGroupId, maxScore)
 			for _, item := range items {
 				granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
 			}
@@ -110,7 +110,7 @@ func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *empty
 				}
 				maxScore := user.BigHuntWeeklyMaxScores[weekKey].MaxScore
 
-				items := bhCatalog.CollectNewRewards(rewardGroupId, 0, maxScore)
+				items := bhCatalog.CollectReachedTierRewards(rewardGroupId, maxScore)
 				for _, item := range items {
 					granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
 					weeklyRewards = append(weeklyRewards, &pb.BigHuntReward{

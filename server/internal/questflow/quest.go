@@ -273,7 +273,7 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 	var outcome FinishOutcome
 	if !isRetired && !isAnnihilated {
 		target := h.targetForMain(questId)
-		outcome = h.evaluateFinishOutcome(user, questId, target, nowMillis)
+		outcome = h.evaluateFinishOutcome(user, questId, target, wasReplay, nowMillis)
 		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, wasReplay)
 
 		// A replay-flow finish must NOT move the MainFlow scene pointer: the

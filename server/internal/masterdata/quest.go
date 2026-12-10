@@ -50,8 +50,10 @@ type QuestCatalog struct {
 	CostumeMaxLevelByRarity map[int32]NumericalFunc
 	MaxStaminaByLevel       map[int32]int32
 
-	CostumeById map[int32]EntityMCostume
-	WeaponById  map[int32]EntityMWeapon
+	CostumeById           map[int32]EntityMCostume
+	WeaponById            map[int32]EntityMWeapon
+	CostumeEnhancedById   map[int32]EntityMCostumeEnhanced
+	CompanionEnhancedById map[int32]EntityMCompanionEnhanced
 
 	WeaponSkillSlots   map[int32][]int32
 	WeaponAbilitySlots map[int32][]int32
@@ -336,6 +338,24 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	costumeById := make(map[int32]EntityMCostume, len(costumeMasters))
 	for _, cm := range costumeMasters {
 		costumeById[cm.CostumeId] = cm
+	}
+
+	costumeEnhancedRows, err := utils.ReadTable[EntityMCostumeEnhanced]("m_costume_enhanced")
+	if err != nil {
+		return nil, fmt.Errorf("load costume enhanced table: %w", err)
+	}
+	costumeEnhancedById := make(map[int32]EntityMCostumeEnhanced, len(costumeEnhancedRows))
+	for _, r := range costumeEnhancedRows {
+		costumeEnhancedById[r.CostumeEnhancedId] = r
+	}
+
+	companionEnhancedRows, err := utils.ReadTable[EntityMCompanionEnhanced]("m_companion_enhanced")
+	if err != nil {
+		return nil, fmt.Errorf("load companion enhanced table: %w", err)
+	}
+	companionEnhancedById := make(map[int32]EntityMCompanionEnhanced, len(companionEnhancedRows))
+	for _, r := range companionEnhancedRows {
+		companionEnhancedById[r.CompanionEnhancedId] = r
 	}
 
 	weaponById := make(map[int32]EntityMWeapon, len(weapons))
@@ -653,8 +673,10 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		CostumeMaxLevelByRarity: costumeMaxLevelByRarity,
 		MaxStaminaByLevel:       maxStaminaByLevel,
 
-		CostumeById: costumeById,
-		WeaponById:  weaponById,
+		CostumeById:           costumeById,
+		WeaponById:            weaponById,
+		CostumeEnhancedById:   costumeEnhancedById,
+		CompanionEnhancedById: companionEnhancedById,
 
 		WeaponSkillSlots:   skillSlots,
 		WeaponAbilitySlots: abilitySlots,

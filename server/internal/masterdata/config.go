@@ -34,6 +34,8 @@ type GameConfig struct {
 
 	PvpMaxBattlePoint                   int32
 	PossessionCountLimitBp              int32
+	PossessionCountLimitWeapon          int32
+	PossessionCountLimitParts           int32
 	UserBattlePointRecoverySecond       int32
 	PvpBattleConsumeBattlePoint         int32
 	PvpUpdateMatchingConsumeBattlePoint int32
@@ -87,6 +89,8 @@ func LoadGameConfig() (*GameConfig, error) {
 
 	cfg.PvpMaxBattlePoint = parseInt32(kv, "PVP_MAX_BATTLE_POINT")
 	cfg.PossessionCountLimitBp = parseInt32(kv, "POSSESSION_COUNT_LIMIT_BP")
+	cfg.PossessionCountLimitWeapon = parseInt32(kv, "POSSESSION_COUNT_LIMIT_WEAPON")
+	cfg.PossessionCountLimitParts = parseInt32(kv, "POSSESSION_COUNT_LIMIT_PARTS")
 	cfg.UserBattlePointRecoverySecond = parseInt32(kv, "USER_BATTLE_POINT_RECOVERY_SECOND")
 	cfg.PvpBattleConsumeBattlePoint = parseInt32(kv, "PVP_BATTLE_CONSUME_BATTLE_POINT")
 	cfg.PvpUpdateMatchingConsumeBattlePoint = parseInt32(kv, "PVP_UPDATE_MATCHING_CONSUME_BATTLE_POINT")

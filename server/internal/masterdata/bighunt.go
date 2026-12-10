@@ -116,6 +116,28 @@ func (c *BigHuntCatalog) CollectNewRewards(scoreRewardGroupId int32, oldMax, new
 	return items
 }
 
+func (c *BigHuntCatalog) CollectReachedTierRewards(scoreRewardGroupId int32, score int64) []RewardItem {
+	if score <= 0 {
+		return nil
+	}
+
+	var reached *ScoreRewardThreshold
+	thresholds := c.ScoreRewardThresholds[scoreRewardGroupId]
+	for i := range thresholds {
+		if thresholds[i].NecessaryScore > score {
+			continue
+		}
+		if reached == nil || thresholds[i].NecessaryScore > reached.NecessaryScore {
+			reached = &thresholds[i]
+		}
+	}
+	if reached == nil {
+		return nil
+	}
+
+	return c.RewardItems[reached.BigHuntRewardGroupId]
+}
+
 func LoadBigHuntCatalog() *BigHuntCatalog {
 	bossQuestRows, err := utils.ReadTable[EntityMBigHuntBossQuest]("m_big_hunt_boss_quest")
 	if err != nil {

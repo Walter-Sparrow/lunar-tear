@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/partslottery"
 	"lunar-tear/server/internal/playhistory"
@@ -111,6 +112,20 @@ func GrantPossession(user *UserState, possessionType model.PossessionType, posse
 
 type CostumeRef struct {
 	CharacterId int32
+	RarityType  int32
+}
+
+type CostumeEnhancedRef struct {
+	CostumeId        int32
+	LimitBreakCount  int32
+	Level            int32
+	ActiveSkillLevel int32
+	AwakenCount      int32
+}
+
+type CompanionEnhancedRef struct {
+	CompanionId int32
+	Level       int32
 }
 
 type WeaponRef struct {
@@ -134,7 +149,12 @@ type PartsRef struct {
 }
 
 type PossessionGranter struct {
-	CostumeById        map[int32]CostumeRef
+	CostumeById           map[int32]CostumeRef
+	CostumeEnhancedById   map[int32]CostumeEnhancedRef
+	CompanionEnhancedById map[int32]CompanionEnhancedRef
+	CostumeExpByRarity    map[int32][]int32
+	ApplyCostumeAwaken    func(user *UserState, costumeUuid string, costumeId, step int32, nowMillis int64)
+
 	WeaponById         map[int32]WeaponRef
 	WeaponSkillSlots   map[int32][]int32
 	WeaponAbilitySlots map[int32][]int32
@@ -156,12 +176,16 @@ func (g *PossessionGranter) DrainChangedStoryWeaponIds() []int32 {
 
 func (g *PossessionGranter) GrantFull(user *UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) {
 	switch possessionType {
-	case model.PossessionTypeCostume, model.PossessionTypeCostumeEnhanced:
+	case model.PossessionTypeCostume:
 		g.GrantCostume(user, possessionId, nowMillis)
+	case model.PossessionTypeCostumeEnhanced:
+		g.GrantCostumeEnhanced(user, possessionId, nowMillis)
 	case model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced:
 		g.GrantWeapon(user, possessionId, nowMillis)
-	case model.PossessionTypeCompanion, model.PossessionTypeCompanionEnhanced:
+	case model.PossessionTypeCompanion:
 		g.GrantCompanion(user, possessionId, nowMillis)
+	case model.PossessionTypeCompanionEnhanced:
+		g.GrantCompanionEnhanced(user, possessionId, nowMillis)
 	case model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
 		g.GrantParts(user, possessionId, nowMillis)
 	default:
@@ -169,10 +193,10 @@ func (g *PossessionGranter) GrantFull(user *UserState, possessionType model.Poss
 	}
 }
 
-func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMillis int64) {
+func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMillis int64) string {
 	for _, row := range user.Costumes {
 		if row.CostumeId == costumeId {
-			return
+			return ""
 		}
 	}
 	if cm, ok := g.CostumeById[costumeId]; ok {
@@ -197,12 +221,49 @@ func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMi
 		Level:               1,
 		AcquisitionDatetime: nowMillis,
 	}
+
+	return key
 }
 
-func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, nowMillis int64) {
+func (g *PossessionGranter) GrantCostumeEnhanced(user *UserState, costumeEnhancedId int32, nowMillis int64) {
+	template, ok := g.CostumeEnhancedById[costumeEnhancedId]
+	if !ok {
+		log.Printf("[GrantCostumeEnhanced] unknown costumeEnhancedId=%d, granting base costume", costumeEnhancedId)
+		g.GrantCostume(user, costumeEnhancedId, nowMillis)
+		return
+	}
+
+	key := g.GrantCostume(user, template.CostumeId, nowMillis)
+	if key == "" {
+		return
+	}
+
+	costume := user.Costumes[key]
+	costume.LimitBreakCount = template.LimitBreakCount
+	costume.Level = template.Level
+	if thresholds, ok := g.CostumeExpByRarity[g.CostumeById[template.CostumeId].RarityType]; ok {
+		costume.Exp = gameutil.MaxLevelExp(thresholds, template.Level)
+	}
+	costume.AwakenCount = template.AwakenCount
+	costume.LatestVersion = nowMillis
+	user.Costumes[key] = costume
+
+	activeSkill := user.CostumeActiveSkills[key]
+	activeSkill.Level = template.ActiveSkillLevel
+	activeSkill.LatestVersion = nowMillis
+	user.CostumeActiveSkills[key] = activeSkill
+
+	if g.ApplyCostumeAwaken != nil {
+		for step := int32(1); step <= template.AwakenCount; step++ {
+			g.ApplyCostumeAwaken(user, key, template.CostumeId, step, nowMillis)
+		}
+	}
+}
+
+func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, nowMillis int64) string {
 	for _, row := range user.Companions {
 		if row.CompanionId == companionId {
-			return
+			return ""
 		}
 	}
 	RecordPlayActivity(user, model.PlayHistoryTypeCompanionTypes, nowMillis)
@@ -214,6 +275,27 @@ func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, n
 		HeadupDisplayViewId: 1,
 		AcquisitionDatetime: nowMillis,
 	}
+
+	return key
+}
+
+func (g *PossessionGranter) GrantCompanionEnhanced(user *UserState, companionEnhancedId int32, nowMillis int64) {
+	template, ok := g.CompanionEnhancedById[companionEnhancedId]
+	if !ok {
+		log.Printf("[GrantCompanionEnhanced] unknown companionEnhancedId=%d, granting base companion", companionEnhancedId)
+		g.GrantCompanion(user, companionEnhancedId, nowMillis)
+		return
+	}
+
+	key := g.GrantCompanion(user, template.CompanionId, nowMillis)
+	if key == "" {
+		return
+	}
+
+	companion := user.Companions[key]
+	companion.Level = template.Level
+	companion.LatestVersion = nowMillis
+	user.Companions[key] = companion
 }
 
 func (g *PossessionGranter) GrantParts(user *UserState, partsId int32, nowMillis int64) {

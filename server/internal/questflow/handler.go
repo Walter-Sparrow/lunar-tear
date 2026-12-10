@@ -53,7 +53,7 @@ func NewQuestHandler(catalog *masterdata.QuestCatalog, config *masterdata.GameCo
 func BuildGranter(catalog *masterdata.QuestCatalog, config *masterdata.GameConfig) *store.PossessionGranter {
 	costumeById := make(map[int32]store.CostumeRef, len(catalog.CostumeById))
 	for id, cm := range catalog.CostumeById {
-		costumeById[id] = store.CostumeRef{CharacterId: cm.CharacterId}
+		costumeById[id] = store.CostumeRef{CharacterId: cm.CharacterId, RarityType: cm.RarityType}
 	}
 	weaponById := make(map[int32]store.WeaponRef, len(catalog.WeaponById))
 	for id, wm := range catalog.WeaponById {
@@ -95,8 +95,26 @@ func BuildGranter(catalog *masterdata.QuestCatalog, config *masterdata.GameConfi
 		goldItemId = config.ConsumableItemIdForGold
 	}
 
+	costumeEnhancedById := make(map[int32]store.CostumeEnhancedRef, len(catalog.CostumeEnhancedById))
+	for id, r := range catalog.CostumeEnhancedById {
+		costumeEnhancedById[id] = store.CostumeEnhancedRef{
+			CostumeId:        r.CostumeId,
+			LimitBreakCount:  r.LimitBreakCount,
+			Level:            r.Level,
+			ActiveSkillLevel: r.ActiveSkillLevel,
+			AwakenCount:      r.AwakenCount,
+		}
+	}
+	companionEnhancedById := make(map[int32]store.CompanionEnhancedRef, len(catalog.CompanionEnhancedById))
+	for id, r := range catalog.CompanionEnhancedById {
+		companionEnhancedById[id] = store.CompanionEnhancedRef{CompanionId: r.CompanionId, Level: r.Level}
+	}
+
 	return &store.PossessionGranter{
 		CostumeById:              costumeById,
+		CostumeEnhancedById:      costumeEnhancedById,
+		CompanionEnhancedById:    companionEnhancedById,
+		CostumeExpByRarity:       catalog.CostumeExpByRarity,
 		WeaponById:               weaponById,
 		WeaponSkillSlots:         catalog.WeaponSkillSlots,
 		WeaponAbilitySlots:       catalog.WeaponAbilitySlots,
