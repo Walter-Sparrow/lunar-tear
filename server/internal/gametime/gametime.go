@@ -21,6 +21,10 @@ func StartOfDayMillisAt(millis int64) int64 {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Add(clientDayStartUTC).UnixMilli()
 }
 
+func PreviousWeeklyVersion(weeklyVersion int64) int64 {
+	return weeklyVersion - (7 * 24 * time.Hour).Milliseconds()
+}
+
 func WeeklyVersion(millis int64) int64 {
 	t := time.UnixMilli(millis).UTC().Add(-clientDayStartUTC)
 	weekday := int(t.Weekday())

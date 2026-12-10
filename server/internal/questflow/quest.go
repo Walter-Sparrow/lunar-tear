@@ -106,6 +106,7 @@ func (h *QuestHandler) handleQuestStartInternal(user *store.UserState, questId i
 		}
 
 	case isReplayFlow:
+		user.Quests[questId] = questState
 		h.applyReplayStart(user, quest, questId, isBattleOnly, nowMillis)
 		return
 	}
@@ -248,15 +249,21 @@ func (h *QuestHandler) finalizeChainPreviousQuest(user *store.UserState, questId
 	log.Printf("[HandleMainQuestSceneProgress] finalized chain-previous quest %d (cleared)", questId)
 }
 
-func restoreClearedAfterRetire(user *store.UserState, questId int32, isRetired bool) {
-	if !isRetired {
+func questStateAfterDefeat(clearCount int32) model.UserQuestStateType {
+	if clearCount > 0 {
+		return model.UserQuestStateTypeCleared
+	}
+	return model.UserQuestStateTypeChallenged
+}
+
+func settleQuestStateAfterFinish(user *store.UserState, questId int32, isVictory bool) {
+	if isVictory {
 		return
 	}
+
 	qs := user.Quests[questId]
-	if qs.ClearCount > 0 && qs.QuestStateType == model.UserQuestStateTypeActive {
-		qs.QuestStateType = model.UserQuestStateTypeCleared
-		user.Quests[questId] = qs
-	}
+	qs.QuestStateType = questStateAfterDefeat(qs.ClearCount)
+	user.Quests[questId] = qs
 }
 
 func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, isRetired, isAnnihilated bool, nowMillis int64) FinishOutcome {
@@ -270,8 +277,10 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 	wasReplay := model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType)
 	wasMenuReplay := user.MainQuest.SavedContext.Active
 
+	isVictory := !isRetired && !isAnnihilated
+
 	var outcome FinishOutcome
-	if !isRetired && !isAnnihilated {
+	if isVictory {
 		target := h.targetForMain(questId)
 		outcome = h.evaluateFinishOutcome(user, questId, target, wasReplay, nowMillis)
 		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, wasReplay)
@@ -294,7 +303,7 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 		store.RecoverStamina(user, refund*1000, maxMillis, nowMillis)
 	}
 
-	restoreClearedAfterRetire(user, questId, isRetired)
+	settleQuestStateAfterFinish(user, questId, isVictory)
 
 	user.MainQuest.ProgressQuestSceneId = 0
 	user.MainQuest.ProgressHeadQuestSceneId = 0
@@ -322,7 +331,9 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 			ctx.CurrentQuestSceneId, ctx.HeadQuestSceneId, ctx.PortalCageInProgress, ctx.CurrentQuestFlowType)
 	}
 
-	h.clearQuestMissions(user, questId, nowMillis)
+	if isVictory {
+		h.clearQuestMissions(user, questId, nowMillis)
+	}
 
 	return outcome
 }

@@ -44,8 +44,10 @@ func (h *QuestHandler) HandleEventQuestFinish(user *store.UserState, eventQuestC
 	}
 
 	target := h.targetForEvent(eventQuestChapterId, questId)
+	isVictory := !isRetired && !isAnnihilated
+
 	var outcome FinishOutcome
-	if !isRetired && !isAnnihilated {
+	if isVictory {
 		outcome = h.evaluateFinishOutcome(user, questId, target, false, nowMillis)
 		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, false)
 		h.recordSideStoryLimitContentStatus(user, questId, nowMillis)
@@ -58,7 +60,7 @@ func (h *QuestHandler) HandleEventQuestFinish(user *store.UserState, eventQuestC
 		store.RecoverStamina(user, refund*1000, maxMillis, nowMillis)
 	}
 
-	restoreClearedAfterRetire(user, questId, isRetired)
+	settleQuestStateAfterFinish(user, questId, isVictory)
 
 	user.EventQuest.CurrentEventQuestChapterId = 0
 	user.EventQuest.CurrentQuestId = 0
@@ -66,7 +68,9 @@ func (h *QuestHandler) HandleEventQuestFinish(user *store.UserState, eventQuestC
 	user.EventQuest.HeadQuestSceneId = 0
 	user.EventQuest.LatestVersion = nowMillis
 
-	h.clearQuestMissions(user, questId, nowMillis)
+	if isVictory {
+		h.clearQuestMissions(user, questId, nowMillis)
+	}
 
 	return outcome
 }

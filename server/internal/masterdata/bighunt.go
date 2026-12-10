@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -136,6 +137,41 @@ func (c *BigHuntCatalog) CollectReachedTierRewards(scoreRewardGroupId int32, sco
 	}
 
 	return c.RewardItems[reached.BigHuntRewardGroupId]
+}
+
+func (c *BigHuntCatalog) WeeklyAttributeRewards(attributeType int32, weeklyVersion, score int64) []RewardItem {
+	groupId := c.ResolveActiveWeeklyRewardGroupIdByAttr(attributeType, weeklyVersion)
+	if groupId == 0 {
+		return nil
+	}
+
+	return c.CollectReachedTierRewards(groupId, score)
+}
+
+func SumRewardItems(items []RewardItem) []RewardItem {
+	type itemKey struct {
+		possessionType int32
+		possessionId   int32
+	}
+
+	index := make(map[itemKey]int, len(items))
+	var sum []RewardItem
+	for _, item := range items {
+		key := itemKey{item.PossessionType, item.PossessionId}
+		if i, ok := index[key]; ok {
+			sum[i].Count += item.Count
+			continue
+		}
+		index[key] = len(sum)
+		sum = append(sum, item)
+	}
+
+	return sum
+}
+
+func BigHuntWeeklyClaimable(statuses map[int64]store.BigHuntWeeklyStatus, weeklyVersion int64) bool {
+	status, ok := statuses[weeklyVersion]
+	return ok && !status.IsReceivedWeeklyReward
 }
 
 func LoadBigHuntCatalog() *BigHuntCatalog {

@@ -42,8 +42,10 @@ func (h *QuestHandler) HandleExtraQuestFinish(user *store.UserState, questId int
 	}
 
 	target := h.targetForExtra(questId)
+	isVictory := !isRetired && !isAnnihilated
+
 	var outcome FinishOutcome
-	if !isRetired && !isAnnihilated {
+	if isVictory {
 		outcome = h.evaluateFinishOutcome(user, questId, target, false, nowMillis)
 		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, false)
 	}
@@ -55,13 +57,15 @@ func (h *QuestHandler) HandleExtraQuestFinish(user *store.UserState, questId int
 		store.RecoverStamina(user, refund*1000, maxMillis, nowMillis)
 	}
 
-	restoreClearedAfterRetire(user, questId, isRetired)
+	settleQuestStateAfterFinish(user, questId, isVictory)
 
 	user.ExtraQuest.CurrentQuestId = 0
 	user.ExtraQuest.CurrentQuestSceneId = 0
 	user.ExtraQuest.HeadQuestSceneId = 0
 
-	h.clearQuestMissions(user, questId, nowMillis)
+	if isVictory {
+		h.clearQuestMissions(user, questId, nowMillis)
+	}
 
 	return outcome
 }

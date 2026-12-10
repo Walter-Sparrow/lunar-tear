@@ -171,6 +171,9 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 				MaxScore:      userScore,
 				LatestVersion: nowMillis,
 			}
+			if _, ok := user.BigHuntWeeklyStatuses[weeklyVersion]; !ok {
+				user.BigHuntWeeklyStatuses[weeklyVersion] = store.BigHuntWeeklyStatus{LatestVersion: nowMillis}
+			}
 		}
 
 		assetGradeIconId := catalog.ResolveGradeIconId(bossQuest.BigHuntBossId, userScore)
@@ -454,7 +457,7 @@ func (s *BigHuntServiceServer) GetBigHuntTopData(ctx context.Context, _ *emptypb
 
 	weeklyRewards := resolveBigHuntWeeklyRewards(catalog, user, weeklyVersion, nowMillis)
 
-	lastWeekVersion := weeklyVersion - 7*24*60*60*1000
+	lastWeekVersion := gametime.PreviousWeeklyVersion(weeklyVersion)
 	lastWeekRewards := resolveBigHuntWeeklyRewards(catalog, user, lastWeekVersion, nowMillis)
 
 	return &pb.GetBigHuntTopDataResponse{

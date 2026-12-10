@@ -35,8 +35,10 @@ func (h *QuestHandler) HandleBigHuntQuestFinish(user *store.UserState, questId i
 	}
 
 	target := h.targetForBigHunt(questId)
+	isVictory := !isRetired && !isAnnihilated
+
 	var outcome FinishOutcome
-	if !isRetired && !isAnnihilated {
+	if isVictory {
 		outcome = h.evaluateFinishOutcome(user, questId, target, false, nowMillis)
 		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, false)
 	}
@@ -48,7 +50,9 @@ func (h *QuestHandler) HandleBigHuntQuestFinish(user *store.UserState, questId i
 		store.RecoverStamina(user, refund*1000, maxMillis, nowMillis)
 	}
 
-	h.clearQuestMissions(user, questId, nowMillis)
+	if isVictory {
+		h.clearQuestMissions(user, questId, nowMillis)
+	}
 
 	return outcome
 }

@@ -197,9 +197,10 @@ const (
 type UserQuestStateType int32
 
 const (
-	UserQuestStateTypeUnknown UserQuestStateType = 0
-	UserQuestStateTypeActive  UserQuestStateType = 1
-	UserQuestStateTypeCleared UserQuestStateType = 2
+	UserQuestStateTypeUnknown    UserQuestStateType = 0
+	UserQuestStateTypeActive     UserQuestStateType = 1
+	UserQuestStateTypeCleared    UserQuestStateType = 2
+	UserQuestStateTypeChallenged UserQuestStateType = 4
 )
 
 type SideStoryQuestStateType int32
