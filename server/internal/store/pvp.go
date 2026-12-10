@@ -139,7 +139,7 @@ type PvpRepository interface {
 	ClosePvpSeason(seasonId int32, nowMillis int64) error
 	PvpUnclaimedSeasonResults(userId int64) ([]PvpSeasonResult, error)
 	PvpBestFinalRank(userId int64) (int32, error)
-	ClaimPvpSeasonResult(userId int64, seasonId int32) error
+	ClaimPvpRewards(userId int64, seasons []PvpSeasonResult, mutate func(*UserState, []PvpSeasonResult)) (UserState, error)
 
 	EnsurePvpEntry(seasonId int32, userId int64, initialPoint int32, nowMillis int64) (PvpSeasonEntry, error)
 	PvpEntry(seasonId int32, userId int64) (PvpSeasonEntry, bool, error)

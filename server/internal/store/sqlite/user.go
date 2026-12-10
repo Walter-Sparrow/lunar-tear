@@ -137,6 +137,13 @@ func (s *SQLiteStore) UpdateUUID(userId int64, newUuid string) error {
 
 // mutate must not call UpdateUser or ImportUser for the same user: the per-user lock is not reentrant.
 func (s *SQLiteStore) UpdateUser(userId int64, mutate func(*store.UserState)) (store.UserState, error) {
+	return s.updateUserTx(userId, func(_ *sql.Tx, user *store.UserState) error {
+		mutate(user)
+		return nil
+	})
+}
+
+func (s *SQLiteStore) updateUserTx(userId int64, prepare func(*sql.Tx, *store.UserState) error) (store.UserState, error) {
 	defer s.userLocks.lock(userId)()
 
 	before, err := s.LoadUser(userId)
@@ -145,9 +152,11 @@ func (s *SQLiteStore) UpdateUser(userId int64, mutate func(*store.UserState)) (s
 	}
 
 	after := store.CloneUserState(before)
-	mutate(&after)
 
 	err = inTx(s.db, func(tx *sql.Tx) error {
+		if err := prepare(tx, &after); err != nil {
+			return err
+		}
 		if err := diffAndSave(tx, userId, &before, &after); err != nil {
 			return fmt.Errorf("diff and save: %w", err)
 		}

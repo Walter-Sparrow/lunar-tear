@@ -238,23 +238,39 @@ func (s *SQLiteStore) PvpUnclaimedSeasonResults(userId int64) ([]store.PvpSeason
 	return results, rows.Err()
 }
 
-// Returns store.ErrAlreadyClaimed when the season was not unclaimed, so only one caller wins a season.
-func (s *SQLiteStore) ClaimPvpSeasonResult(userId int64, seasonId int32) error {
-	res, err := s.db.Exec(`UPDATE pvp_season_entries SET season_reward_claimed = 1
+// Seasons already claimed by someone else are skipped, so only one caller wins a season.
+func (s *SQLiteStore) ClaimPvpRewards(userId int64, seasons []store.PvpSeasonResult, mutate func(*store.UserState, []store.PvpSeasonResult)) (store.UserState, error) {
+	return s.updateUserTx(userId, func(tx *sql.Tx, user *store.UserState) error {
+		var claimed []store.PvpSeasonResult
+		for _, result := range seasons {
+			won, err := claimPvpSeason(tx, userId, result.SeasonId)
+			if err != nil {
+				return err
+			}
+			if won {
+				claimed = append(claimed, result)
+			}
+		}
+
+		mutate(user, claimed)
+
+		return nil
+	})
+}
+
+func claimPvpSeason(tx *sql.Tx, userId int64, seasonId int32) (bool, error) {
+	res, err := tx.Exec(`UPDATE pvp_season_entries SET season_reward_claimed = 1
 		WHERE season_id = ? AND user_id = ? AND season_reward_claimed = 0`, seasonId, userId)
 	if err != nil {
-		return fmt.Errorf("claim pvp season result: %w", err)
+		return false, fmt.Errorf("claim pvp season %d: %w", seasonId, err)
 	}
 
 	changed, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("claim pvp season result rows: %w", err)
-	}
-	if changed == 0 {
-		return store.ErrAlreadyClaimed
+		return false, fmt.Errorf("claim pvp season %d rows: %w", seasonId, err)
 	}
 
-	return nil
+	return changed > 0, nil
 }
 
 func (s *SQLiteStore) EnsurePvpEntry(seasonId int32, userId int64, initialPoint int32, nowMillis int64) (store.PvpSeasonEntry, error) {

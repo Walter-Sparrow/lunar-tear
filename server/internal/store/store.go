@@ -7,10 +7,7 @@ import (
 	"lunar-tear/server/internal/model"
 )
 
-var (
-	ErrNotFound       = errors.New("store: not found")
-	ErrAlreadyClaimed = errors.New("store: already claimed")
-)
+var ErrNotFound = errors.New("store: not found")
 
 type Clock func() time.Time
 
