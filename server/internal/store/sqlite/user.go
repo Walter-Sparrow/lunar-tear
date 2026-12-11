@@ -157,6 +157,9 @@ func (s *SQLiteStore) updateUserTx(userId int64, prepare func(*sql.Tx, *store.Us
 		if err := prepare(tx, &after); err != nil {
 			return err
 		}
+		if s.onUpdate != nil {
+			s.onUpdate(&before, &after, s.clock())
+		}
 		if err := diffAndSave(tx, userId, &before, &after); err != nil {
 			return fmt.Errorf("diff and save: %w", err)
 		}

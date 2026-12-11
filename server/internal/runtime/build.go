@@ -8,6 +8,7 @@ import (
 	"lunar-tear/server/internal/gacha"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/missionflow"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/userdata"
 )
@@ -193,6 +194,12 @@ func buildCatalogs() (*Catalogs, error) {
 		return nil, fmt.Errorf("load deck power catalog: %w", err)
 	}
 
+	missionCatalog, err := missionflow.Load(characterBoardCatalog)
+	if err != nil {
+		return nil, fmt.Errorf("load mission catalog: %w", err)
+	}
+	log.Printf("mission catalog loaded: %d served missions", missionCatalog.ServedCount())
+
 	return &Catalogs{
 		GameConfig:        gameConfig,
 		Parts:             partsCatalog,
@@ -225,6 +232,7 @@ func buildCatalogs() (*Catalogs, error) {
 		PvpOpponent:       pvpOpponentCatalog,
 		DeckPower:         deckPowerCatalog,
 		Campaign:          campaignCatalog,
+		Mission:           missionCatalog,
 		UserdataRefs:      userdata.NewMasterRefs(questHandler, costumeBonusCatalog, labyrinthCatalog),
 		QuestHandler:      questHandler,
 		GachaHandler:      gachaHandler,

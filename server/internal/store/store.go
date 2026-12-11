@@ -11,6 +11,8 @@ var ErrNotFound = errors.New("store: not found")
 
 type Clock func() time.Time
 
+type UserUpdateHook func(before, after *UserState, now time.Time)
+
 type UserRepository interface {
 	CreateUser(uuid string, platform model.ClientPlatform) (int64, error)
 	GetUserByUUID(uuid string) (int64, error)

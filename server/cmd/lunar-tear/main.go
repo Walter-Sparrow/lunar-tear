@@ -47,6 +47,7 @@ func main() {
 	log.Printf("database opened: %s", *dbPath)
 
 	userStore := sqlite.New(db, gametime.Now)
+	userStore.SetUserUpdateHook(holder.EvaluateMissions)
 
 	service.KeepArenaLadder(ctx, userStore, holder, userStore)
 

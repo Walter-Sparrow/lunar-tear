@@ -1,0 +1,234 @@
+package missionflow
+
+import (
+	"fmt"
+	"sort"
+
+	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/utils"
+)
+
+type unlock struct {
+	conditionType model.MissionUnlockConditionType
+	value         int32
+}
+
+type servedMission struct {
+	id            int32
+	conditionType model.MissionClearConditionType
+	optionGroupId int32
+	required      int32
+	startMillis   int64
+	endMillis     int64
+	unlock        unlock
+	target        *target
+	source        conditionSource
+}
+
+type Catalog struct {
+	missions      []servedMission
+	reportItemIds map[int32]struct{}
+	boardGroupIds map[int32]int32
+	panelMasks    map[int32][4]uint32
+}
+
+func Load(boards *masterdata.CharacterBoardCatalog) (*Catalog, error) {
+	missions, err := utils.ReadTable[masterdata.EntityMMission]("m_mission")
+	if err != nil {
+		return nil, fmt.Errorf("load mission table: %w", err)
+	}
+
+	groups, err := utils.ReadTable[masterdata.EntityMMissionGroup]("m_mission_group")
+	if err != nil {
+		return nil, fmt.Errorf("load mission group table: %w", err)
+	}
+
+	terms, err := utils.ReadTable[masterdata.EntityMMissionTerm]("m_mission_term")
+	if err != nil {
+		return nil, fmt.Errorf("load mission term table: %w", err)
+	}
+
+	unlocks, err := utils.ReadTable[masterdata.EntityMMissionUnlockCondition]("m_mission_unlock_condition")
+	if err != nil {
+		return nil, fmt.Errorf("load mission unlock condition table: %w", err)
+	}
+
+	importantItems, err := utils.ReadTable[masterdata.EntityMImportantItem]("m_important_item")
+	if err != nil {
+		return nil, fmt.Errorf("load important item table: %w", err)
+	}
+
+	resolved, err := loadTargets()
+	if err != nil {
+		return nil, err
+	}
+
+	catalog := &Catalog{
+		reportItemIds: make(map[int32]struct{}),
+		boardGroupIds: make(map[int32]int32, len(boards.BoardById)),
+		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
+	}
+
+	for _, item := range importantItems {
+		if item.ReportId != 0 {
+			catalog.reportItemIds[item.ImportantItemId] = struct{}{}
+		}
+	}
+
+	for boardId, board := range boards.BoardById {
+		catalog.boardGroupIds[boardId] = board.CharacterBoardGroupId
+		catalog.panelMasks[boardId] = panelMask(boards.PanelsByBoardId[boardId])
+	}
+
+	categoryByGroup := make(map[int32]model.MissionCategoryType, len(groups))
+	for _, group := range groups {
+		categoryByGroup[group.MissionGroupId] = model.MissionCategoryType(group.MissionCategoryType)
+	}
+
+	termById := make(map[int32]masterdata.EntityMMissionTerm, len(terms))
+	for _, term := range terms {
+		termById[term.MissionTermId] = term
+	}
+
+	unlockById := make(map[int32]masterdata.EntityMMissionUnlockCondition, len(unlocks))
+	for _, row := range unlocks {
+		unlockById[row.MissionUnlockConditionId] = row
+	}
+
+	hidden := resolved.hiddenMissionIds()
+
+	for _, row := range missions {
+		conditionType := model.MissionClearConditionType(row.MissionClearConditionType)
+		source, ok := conditionSources[conditionType]
+		if !ok {
+			continue
+		}
+		if _, isHidden := hidden[row.MissionId]; isHidden {
+			continue
+		}
+
+		category := categoryByGroup[row.MissionGroupId]
+		if category != model.MissionCategoryTypeChallenge && category != model.MissionCategoryTypeSpecial {
+			continue
+		}
+
+		term, ok := termById[row.MissionTermId]
+		if !ok {
+			continue
+		}
+
+		missionUnlock, ok := resolveUnlock(row, unlockById)
+		if !ok {
+			continue
+		}
+
+		missionTarget, ok := resolveTarget(row, conditionType, source, resolved)
+		if !ok {
+			continue
+		}
+
+		catalog.missions = append(catalog.missions, servedMission{
+			id:            row.MissionId,
+			conditionType: conditionType,
+			optionGroupId: row.MissionClearConditionOptionGroupId,
+			required:      row.ClearConditionValue,
+			startMillis:   term.StartDatetime,
+			endMillis:     term.EndDatetime,
+			unlock:        missionUnlock,
+			target:        missionTarget,
+			source:        source,
+		})
+	}
+
+	catalog.sortByUnlockDepth()
+
+	return catalog, nil
+}
+
+func (c *Catalog) ServedCount() int {
+	return len(c.missions)
+}
+
+func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdata.EntityMMissionUnlockCondition) (unlock, bool) {
+	if row.MissionUnlockConditionDetailGroupId != 0 {
+		return unlock{}, false
+	}
+	if row.MissionUnlockConditionId == 0 {
+		return unlock{}, true
+	}
+
+	condition, ok := unlockById[row.MissionUnlockConditionId]
+	if !ok {
+		return unlock{}, false
+	}
+
+	conditionType := model.MissionUnlockConditionType(condition.MissionUnlockConditionType)
+	if conditionType != model.MissionUnlockConditionTypeQuestClear && conditionType != model.MissionUnlockConditionTypeMissionClearById {
+		return unlock{}, false
+	}
+
+	return unlock{conditionType: conditionType, value: condition.ConditionValue}, true
+}
+
+func resolveTarget(row masterdata.EntityMMission, conditionType model.MissionClearConditionType, source conditionSource, resolved *targets) (*target, bool) {
+	if row.MissionClearConditionOptionGroupId == 0 {
+		return nil, !source.needsTarget
+	}
+	if !source.takesTarget {
+		return nil, false
+	}
+
+	return resolved.lookup(conditionType, row.MissionClearConditionOptionGroupId)
+}
+
+func panelMask(panels []masterdata.EntityMCharacterBoardPanel) [4]uint32 {
+	var mask [4]uint32
+	for _, panel := range panels {
+		index := (panel.SortOrder - 1) / 32
+		if index < 0 || int(index) >= len(mask) {
+			continue
+		}
+		mask[index] |= 1 << ((panel.SortOrder - 1) % 32)
+	}
+
+	return mask
+}
+
+func (c *Catalog) sortByUnlockDepth() {
+	indexById := make(map[int32]int, len(c.missions))
+	for i, m := range c.missions {
+		indexById[m.id] = i
+	}
+
+	depths := make(map[int32]int, len(c.missions))
+	visiting := make(map[int32]bool)
+
+	var depthOf func(id int32) int
+	depthOf = func(id int32) int {
+		if depth, ok := depths[id]; ok {
+			return depth
+		}
+		if visiting[id] {
+			return 0
+		}
+		visiting[id] = true
+
+		depth := 0
+		m := c.missions[indexById[id]]
+		if m.unlock.conditionType == model.MissionUnlockConditionTypeMissionClearById {
+			if _, served := indexById[m.unlock.value]; served {
+				depth = depthOf(m.unlock.value) + 1
+			}
+		}
+
+		visiting[id] = false
+		depths[id] = depth
+
+		return depth
+	}
+
+	sort.SliceStable(c.missions, func(i, j int) bool {
+		return depthOf(c.missions[i].id) < depthOf(c.missions[j].id)
+	})
+}

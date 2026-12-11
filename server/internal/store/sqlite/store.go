@@ -11,6 +11,7 @@ type SQLiteStore struct {
 	db        *sql.DB
 	clock     store.Clock
 	userLocks keyedMutex
+	onUpdate  store.UserUpdateHook
 }
 
 var (
@@ -25,4 +26,8 @@ func New(db *sql.DB, clock store.Clock) *SQLiteStore {
 		clock = time.Now
 	}
 	return &SQLiteStore{db: db, clock: clock}
+}
+
+func (s *SQLiteStore) SetUserUpdateHook(hook store.UserUpdateHook) {
+	s.onUpdate = hook
 }

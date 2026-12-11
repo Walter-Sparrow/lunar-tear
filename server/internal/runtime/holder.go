@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gacha"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/missionflow"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/store"
@@ -58,6 +60,7 @@ type Catalogs struct {
 	PvpOpponent       *masterdata.PvpOpponentCatalog
 	DeckPower         *masterdata.DeckPowerCatalog
 	Campaign          *campaign.Catalog
+	Mission           *missionflow.Catalog
 
 	UserdataRefs *userdata.MasterRefs
 	QuestHandler *questflow.QuestHandler
@@ -103,4 +106,8 @@ func (h *Holder) Reload() error {
 
 func (h *Holder) Get() *Catalogs {
 	return h.cur.Load()
+}
+
+func (h *Holder) EvaluateMissions(before, after *store.UserState, now time.Time) {
+	h.Get().Mission.Evaluate(before, after, now)
 }
