@@ -5,8 +5,6 @@ import (
 	"log"
 	"sort"
 
-	"github.com/google/uuid"
-
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
@@ -398,17 +396,8 @@ func (c *CostumeCatalog) applyAwakenItemAcquire(user *store.UserState, itemAcqui
 		return
 	}
 
-	for _, t := range user.Thoughts {
-		if t.ThoughtId == acq.PossessionId {
-			return
-		}
-	}
-	key := uuid.New().String()
-	user.Thoughts[key] = store.ThoughtState{
-		UserThoughtUuid:     key,
-		ThoughtId:           acq.PossessionId,
-		AcquisitionDatetime: nowMillis,
-		LatestVersion:       nowMillis,
+	if !store.GrantThought(user, acq.PossessionId, nowMillis) {
+		return
 	}
 	log.Printf("[CostumeCatalog] Awaken: granted thought id=%d", acq.PossessionId)
 }

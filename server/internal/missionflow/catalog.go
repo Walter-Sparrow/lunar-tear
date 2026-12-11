@@ -28,6 +28,8 @@ type servedMission struct {
 
 type Catalog struct {
 	missions      []servedMission
+	rewardIds     map[int32]int32
+	rewards       map[int32][]masterdata.EntityMMissionReward
 	reportItemIds map[int32]struct{}
 	boardGroupIds map[int32]int32
 	panelMasks    map[int32][4]uint32
@@ -59,12 +61,19 @@ func Load(boards *masterdata.CharacterBoardCatalog) (*Catalog, error) {
 		return nil, fmt.Errorf("load important item table: %w", err)
 	}
 
+	rewards, err := utils.ReadTable[masterdata.EntityMMissionReward]("m_mission_reward")
+	if err != nil {
+		return nil, fmt.Errorf("load mission reward table: %w", err)
+	}
+
 	resolved, err := loadTargets()
 	if err != nil {
 		return nil, err
 	}
 
 	catalog := &Catalog{
+		rewardIds:     make(map[int32]int32, len(missions)),
+		rewards:       make(map[int32][]masterdata.EntityMMissionReward),
 		reportItemIds: make(map[int32]struct{}),
 		boardGroupIds: make(map[int32]int32, len(boards.BoardById)),
 		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
@@ -94,6 +103,14 @@ func Load(boards *masterdata.CharacterBoardCatalog) (*Catalog, error) {
 	unlockById := make(map[int32]masterdata.EntityMMissionUnlockCondition, len(unlocks))
 	for _, row := range unlocks {
 		unlockById[row.MissionUnlockConditionId] = row
+	}
+
+	for _, reward := range rewards {
+		catalog.rewards[reward.MissionRewardId] = append(catalog.rewards[reward.MissionRewardId], reward)
+	}
+
+	for _, row := range missions {
+		catalog.rewardIds[row.MissionId] = row.MissionRewardId
 	}
 
 	hidden := resolved.hiddenMissionIds()

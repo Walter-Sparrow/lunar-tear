@@ -7,6 +7,8 @@ const (
 	GiftTextIdArenaWeekly  GiftTextId = 4
 	GiftTextIdArenaRanking GiftTextId = 5
 
+	GiftTextIdPossessionLimitOverflow GiftTextId = 11
+
 	GiftTextIdPremiumShopOverflow  GiftTextId = 31
 	GiftTextIdExchangeShopOverflow GiftTextId = 32
 )

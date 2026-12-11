@@ -215,23 +215,66 @@ func (g *PossessionGranter) DrainChangedStoryWeaponIds() []int32 {
 	return ids
 }
 
-func (g *PossessionGranter) GrantFull(user *UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) {
+func CanGrant(possessionType model.PossessionType) bool {
 	switch possessionType {
+	case model.PossessionTypeCostume, model.PossessionTypeCostumeEnhanced,
+		model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced,
+		model.PossessionTypeCompanion, model.PossessionTypeCompanionEnhanced,
+		model.PossessionTypeParts, model.PossessionTypePartsEnhanced,
+		model.PossessionTypeMaterial, model.PossessionTypeConsumableItem,
+		model.PossessionTypePaidGem, model.PossessionTypeFreeGem,
+		model.PossessionTypeImportantItem, model.PossessionTypePremiumItem,
+		model.PossessionTypeThought:
+		return true
+	}
+
+	return false
+}
+
+func GrantThought(user *UserState, thoughtId int32, nowMillis int64) bool {
+	for _, t := range user.Thoughts {
+		if t.ThoughtId == thoughtId {
+			return false
+		}
+	}
+
+	key := uuid.New().String()
+	user.Thoughts[key] = ThoughtState{
+		UserThoughtUuid:     key,
+		ThoughtId:           thoughtId,
+		AcquisitionDatetime: nowMillis,
+		LatestVersion:       nowMillis,
+	}
+
+	return true
+}
+
+func (g *PossessionGranter) GrantFull(user *UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) bool {
+	if !CanGrant(possessionType) {
+		log.Printf("[GrantFull] unhandled type=%d id=%d count=%d", possessionType, possessionId, count)
+		return false
+	}
+
+	switch possessionType {
+	case model.PossessionTypeThought:
+		return GrantThought(user, possessionId, nowMillis)
 	case model.PossessionTypeCostume:
-		g.GrantCostume(user, possessionId, nowMillis)
+		return g.GrantCostume(user, possessionId, nowMillis) != ""
 	case model.PossessionTypeCostumeEnhanced:
-		g.GrantCostumeEnhanced(user, possessionId, nowMillis)
+		return g.GrantCostumeEnhanced(user, possessionId, nowMillis)
 	case model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced:
 		g.GrantWeapon(user, possessionId, nowMillis)
 	case model.PossessionTypeCompanion:
-		g.GrantCompanion(user, possessionId, nowMillis)
+		return g.GrantCompanion(user, possessionId, nowMillis) != ""
 	case model.PossessionTypeCompanionEnhanced:
-		g.GrantCompanionEnhanced(user, possessionId, nowMillis)
+		return g.GrantCompanionEnhanced(user, possessionId, nowMillis)
 	case model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
 		g.GrantParts(user, possessionId, nowMillis)
 	default:
 		GrantPossession(user, possessionType, possessionId, count)
 	}
+
+	return true
 }
 
 func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMillis int64) string {
@@ -266,17 +309,16 @@ func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMi
 	return key
 }
 
-func (g *PossessionGranter) GrantCostumeEnhanced(user *UserState, costumeEnhancedId int32, nowMillis int64) {
+func (g *PossessionGranter) GrantCostumeEnhanced(user *UserState, costumeEnhancedId int32, nowMillis int64) bool {
 	template, ok := g.CostumeEnhancedById[costumeEnhancedId]
 	if !ok {
 		log.Printf("[GrantCostumeEnhanced] unknown costumeEnhancedId=%d, granting base costume", costumeEnhancedId)
-		g.GrantCostume(user, costumeEnhancedId, nowMillis)
-		return
+		return g.GrantCostume(user, costumeEnhancedId, nowMillis) != ""
 	}
 
 	key := g.GrantCostume(user, template.CostumeId, nowMillis)
 	if key == "" {
-		return
+		return false
 	}
 
 	costume := user.Costumes[key]
@@ -299,6 +341,8 @@ func (g *PossessionGranter) GrantCostumeEnhanced(user *UserState, costumeEnhance
 			g.ApplyCostumeAwaken(user, key, template.CostumeId, step, nowMillis)
 		}
 	}
+
+	return true
 }
 
 func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, nowMillis int64) string {
@@ -320,23 +364,24 @@ func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, n
 	return key
 }
 
-func (g *PossessionGranter) GrantCompanionEnhanced(user *UserState, companionEnhancedId int32, nowMillis int64) {
+func (g *PossessionGranter) GrantCompanionEnhanced(user *UserState, companionEnhancedId int32, nowMillis int64) bool {
 	template, ok := g.CompanionEnhancedById[companionEnhancedId]
 	if !ok {
 		log.Printf("[GrantCompanionEnhanced] unknown companionEnhancedId=%d, granting base companion", companionEnhancedId)
-		g.GrantCompanion(user, companionEnhancedId, nowMillis)
-		return
+		return g.GrantCompanion(user, companionEnhancedId, nowMillis) != ""
 	}
 
 	key := g.GrantCompanion(user, template.CompanionId, nowMillis)
 	if key == "" {
-		return
+		return false
 	}
 
 	companion := user.Companions[key]
 	companion.Level = template.Level
 	companion.LatestVersion = nowMillis
 	user.Companions[key] = companion
+
+	return true
 }
 
 func (g *PossessionGranter) GrantParts(user *UserState, partsId int32, nowMillis int64) {

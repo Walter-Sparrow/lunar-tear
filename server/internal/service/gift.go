@@ -105,14 +105,20 @@ func (s *GiftServiceServer) ReceiveGift(ctx context.Context, req *pb.ReceiveGift
 }
 
 func isPossessionAtLimit(user *store.UserState, config *masterdata.GameConfig, possessionType model.PossessionType) bool {
+	room, limited := possessionRoom(user, config, possessionType)
+
+	return limited && room <= 0
+}
+
+func possessionRoom(user *store.UserState, config *masterdata.GameConfig, possessionType model.PossessionType) (int32, bool) {
 	switch possessionType {
 	case model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced:
-		return int32(len(user.Weapons)) >= config.PossessionCountLimitWeapon
+		return config.PossessionCountLimitWeapon - int32(len(user.Weapons)), true
 	case model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
-		return int32(len(user.Parts)) >= config.PossessionCountLimitParts
+		return config.PossessionCountLimitParts - int32(len(user.Parts)), true
 	}
 
-	return false
+	return 0, false
 }
 
 func (s *GiftServiceServer) GetGiftList(ctx context.Context, req *pb.GetGiftListRequest) (*pb.GetGiftListResponse, error) {
