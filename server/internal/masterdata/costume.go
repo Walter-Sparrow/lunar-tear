@@ -25,6 +25,12 @@ type CostumeCatalog struct {
 	AwakenEffectsByGroupAndStep map[int32]map[int32]EntityMCostumeAwakenEffectGroup
 	AwakenStatusUpByGroup       map[int32][]EntityMCostumeAwakenStatusUpGroup
 	AwakenItemAcquireById       map[int32]EntityMCostumeAwakenItemAcquire
+	AwakenStepMaterialGroups    map[int32][]EntityMCostumeAwakenStepMaterialGroup // sorted by AwakenStepLowerLimit desc
+	AwakenMaterialsByGroup      map[int32][]EntityMCostumeAwakenMaterialGroup
+
+	LimitBreakMaterialsByGroup       map[int32][]EntityMCostumeLimitBreakMaterialGroup
+	LimitBreakMaterialsByRarityGroup map[int32][]EntityMCostumeLimitBreakMaterialRarityGroup
+	LimitBreakRarityGroupByRarity    map[int32]int32
 
 	ActiveSkillGroupsByGroupId  map[int32][]EntityMCostumeActiveSkillGroup                  // sorted by CostumeLimitBreakCountLowerLimit desc
 	ActiveSkillEnhanceMats      map[[2]int32][]EntityMCostumeActiveSkillEnhancementMaterial // key: [enhancementMaterialId, skillLevel]
@@ -80,6 +86,23 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 		return nil, fmt.Errorf("load costume awaken item acquire table: %w", err)
 	}
 
+	awakenStepMaterialRows, err := utils.ReadTable[EntityMCostumeAwakenStepMaterialGroup]("m_costume_awaken_step_material_group")
+	if err != nil {
+		return nil, fmt.Errorf("load costume awaken step material group table: %w", err)
+	}
+	awakenMaterialRows, err := utils.ReadTable[EntityMCostumeAwakenMaterialGroup]("m_costume_awaken_material_group")
+	if err != nil {
+		return nil, fmt.Errorf("load costume awaken material group table: %w", err)
+	}
+	limitBreakMaterialRows, err := utils.ReadTable[EntityMCostumeLimitBreakMaterialGroup]("m_costume_limit_break_material_group")
+	if err != nil {
+		return nil, fmt.Errorf("load costume limit break material group table: %w", err)
+	}
+	limitBreakRarityMaterialRows, err := utils.ReadTable[EntityMCostumeLimitBreakMaterialRarityGroup]("m_costume_limit_break_material_rarity_group")
+	if err != nil {
+		return nil, fmt.Errorf("load costume limit break material rarity group table: %w", err)
+	}
+
 	activeSkillGroupRows, err := utils.ReadTable[EntityMCostumeActiveSkillGroup]("m_costume_active_skill_group")
 	if err != nil {
 		return nil, fmt.Errorf("load costume active skill group table: %w", err)
@@ -119,6 +142,12 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 		AwakenEffectsByGroupAndStep: make(map[int32]map[int32]EntityMCostumeAwakenEffectGroup),
 		AwakenStatusUpByGroup:       make(map[int32][]EntityMCostumeAwakenStatusUpGroup),
 		AwakenItemAcquireById:       make(map[int32]EntityMCostumeAwakenItemAcquire, len(awakenItemAcquireRows)),
+		AwakenStepMaterialGroups:    make(map[int32][]EntityMCostumeAwakenStepMaterialGroup),
+		AwakenMaterialsByGroup:      make(map[int32][]EntityMCostumeAwakenMaterialGroup),
+
+		LimitBreakMaterialsByGroup:       make(map[int32][]EntityMCostumeLimitBreakMaterialGroup),
+		LimitBreakMaterialsByRarityGroup: make(map[int32][]EntityMCostumeLimitBreakMaterialRarityGroup),
+		LimitBreakRarityGroupByRarity:    make(map[int32]int32, len(rarities)),
 
 		ActiveSkillGroupsByGroupId:  make(map[int32][]EntityMCostumeActiveSkillGroup),
 		ActiveSkillEnhanceMats:      make(map[[2]int32][]EntityMCostumeActiveSkillEnhancementMaterial),
@@ -140,6 +169,9 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 	}
 
 	for _, r := range rarities {
+		if _, ok := catalog.LimitBreakRarityGroupByRarity[r.RarityType]; !ok {
+			catalog.LimitBreakRarityGroupByRarity[r.RarityType] = r.CostumeLimitBreakMaterialRarityGroupId
+		}
 		if _, ok := catalog.ExpByRarity[r.RarityType]; !ok {
 			catalog.ExpByRarity[r.RarityType] = BuildExpThresholds(paramMapRows, r.RequiredExpForLevelUpNumericalParameterMapId)
 		}
@@ -192,6 +224,27 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 		catalog.AwakenItemAcquireById[row.CostumeAwakenItemAcquireId] = row
 	}
 
+	for _, row := range awakenStepMaterialRows {
+		gid := row.CostumeAwakenStepMaterialGroupId
+		catalog.AwakenStepMaterialGroups[gid] = append(catalog.AwakenStepMaterialGroups[gid], row)
+	}
+	for gid, rows := range catalog.AwakenStepMaterialGroups {
+		sort.Slice(rows, func(i, j int) bool { return rows[i].AwakenStepLowerLimit > rows[j].AwakenStepLowerLimit })
+		catalog.AwakenStepMaterialGroups[gid] = rows
+	}
+	for _, row := range awakenMaterialRows {
+		gid := row.CostumeAwakenMaterialGroupId
+		catalog.AwakenMaterialsByGroup[gid] = append(catalog.AwakenMaterialsByGroup[gid], row)
+	}
+	for _, row := range limitBreakMaterialRows {
+		gid := row.CostumeLimitBreakMaterialGroupId
+		catalog.LimitBreakMaterialsByGroup[gid] = append(catalog.LimitBreakMaterialsByGroup[gid], row)
+	}
+	for _, row := range limitBreakRarityMaterialRows {
+		gid := row.CostumeLimitBreakMaterialRarityGroupId
+		catalog.LimitBreakMaterialsByRarityGroup[gid] = append(catalog.LimitBreakMaterialsByRarityGroup[gid], row)
+	}
+
 	for _, row := range activeSkillGroupRows {
 		gid := row.CostumeActiveSkillGroupId
 		catalog.ActiveSkillGroupsByGroupId[gid] = append(catalog.ActiveSkillGroupsByGroupId[gid], row)
@@ -222,6 +275,60 @@ func LoadCostumeCatalog(matCatalog *MaterialCatalog) (*CostumeCatalog, error) {
 	}
 
 	return catalog, nil
+}
+
+func (c *CostumeCatalog) AwakenStepCount(costumeId int32) int32 {
+	awakenRow, ok := c.AwakenByCostumeId[costumeId]
+	if !ok {
+		return 0
+	}
+
+	var steps int32
+	for step := range c.AwakenEffectsByGroupAndStep[awakenRow.CostumeAwakenEffectGroupId] {
+		steps = max(steps, step)
+	}
+
+	return steps
+}
+
+// The step rows carry a lower limit, so the row with the highest limit not above the step applies.
+func (c *CostumeCatalog) AwakenStepMaterials(costumeId, step int32) []EntityMCostumeAwakenMaterialGroup {
+	awakenRow, ok := c.AwakenByCostumeId[costumeId]
+	if !ok {
+		return nil
+	}
+
+	for _, row := range c.AwakenStepMaterialGroups[awakenRow.CostumeAwakenStepMaterialGroupId] {
+		if row.AwakenStepLowerLimit <= step {
+			return c.AwakenMaterialsByGroup[row.CostumeAwakenMaterialGroupId]
+		}
+	}
+
+	return nil
+}
+
+func (c *CostumeCatalog) AwakenGold(costumeId int32) int32 {
+	awakenRow, ok := c.AwakenByCostumeId[costumeId]
+	if !ok {
+		return 0
+	}
+
+	return c.AwakenPriceByGroup[awakenRow.CostumeAwakenPriceGroupId]
+}
+
+// An ascension takes the costume's own pieces, the rarity's generic pieces, or a mix of both.
+func (c *CostumeCatalog) LimitBreakMaterials(costume EntityMCostume) (accepted map[int32]bool, count int32) {
+	accepted = map[int32]bool{}
+	for _, row := range c.LimitBreakMaterialsByRarityGroup[c.LimitBreakRarityGroupByRarity[costume.RarityType]] {
+		accepted[row.MaterialId] = true
+		count = row.Count
+	}
+	for _, row := range c.LimitBreakMaterialsByGroup[costume.CostumeLimitBreakMaterialGroupId] {
+		accepted[row.MaterialId] = true
+		count = row.Count
+	}
+
+	return accepted, count
 }
 
 func (c *CostumeCatalog) ApplyAwakenEffect(user *store.UserState, costumeUuid string, costumeId, step int32, nowMillis int64) {

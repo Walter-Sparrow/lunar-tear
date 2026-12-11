@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"log"
+	"math"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
@@ -37,31 +39,38 @@ func (s *CharacterServiceServer) Rebirth(ctx context.Context, req *pb.RebirthReq
 		return &pb.RebirthResponse{}, nil
 	}
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		current := user.CharacterRebirths[req.CharacterId]
 		currentCount := current.RebirthCount
+
+		if req.RebirthCount < 1 || req.RebirthCount > math.MaxInt32-currentCount {
+			rejected = true
+			return
+		}
 		targetCount := currentCount + req.RebirthCount
 
+		cost := newUpgradeCost()
 		for count := currentCount; count < targetCount; count++ {
 			step, ok := catalog.StepByGroupAndCount[masterdata.StepKey{GroupId: stepGroupId, BeforeRebirthCount: count}]
 			if !ok {
 				log.Printf("[CharacterService] Rebirth: no step row for groupId=%d beforeCount=%d", stepGroupId, count)
+				rejected = true
 				return
 			}
 
-			goldId := config.ConsumableItemIdForGold
-			user.ConsumableItems[goldId] = max(user.ConsumableItems[goldId]-config.CharacterRebirthConsumeGold, 0)
-			log.Printf("[CharacterService] Rebirth: consumed gold=%d", config.CharacterRebirthConsumeGold)
-
-			materials := catalog.MaterialsByGroupId[step.CharacterRebirthMaterialGroupId]
-			for _, mat := range materials {
-				user.Materials[mat.MaterialId] -= mat.Count
-				if user.Materials[mat.MaterialId] <= 0 {
-					delete(user.Materials, mat.MaterialId)
-				}
-				log.Printf("[CharacterService] Rebirth: consumed material=%d count=%d", mat.MaterialId, mat.Count)
+			cost.gold += config.CharacterRebirthConsumeGold
+			for _, mat := range catalog.MaterialsByGroupId[step.CharacterRebirthMaterialGroupId] {
+				cost.addMaterial(mat.MaterialId, mat.Count)
 			}
 		}
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
+		log.Printf("[CharacterService] Rebirth: consumed gold=%d materials=%v", cost.gold, cost.materials)
 
 		log.Printf("[CharacterService] Rebirth: characterId=%d count %d -> %d", req.CharacterId, currentCount, targetCount)
 		user.CharacterRebirths[req.CharacterId] = store.CharacterRebirthState{
@@ -73,6 +82,9 @@ func (s *CharacterServiceServer) Rebirth(ctx context.Context, req *pb.RebirthReq
 	if err != nil {
 		log.Printf("[CharacterService] Rebirth error: %v", err)
 		return nil, err
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.RebirthResponse{}, nil

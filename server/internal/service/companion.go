@@ -35,6 +35,7 @@ func (s *CompanionServiceServer) Enhance(ctx context.Context, req *pb.CompanionE
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		companion, ok := user.Companions[req.UserCompanionUuid]
 		if !ok {
@@ -48,22 +49,29 @@ func (s *CompanionServiceServer) Enhance(ctx context.Context, req *pb.CompanionE
 			return
 		}
 
-		targetLevel := companion.Level + req.AddLevelCount
-		if targetLevel > companionMaxLevel {
-			targetLevel = companionMaxLevel
+		if req.AddLevelCount < 1 || companion.Level >= companionMaxLevel {
+			rejected = true
+			return
 		}
+		targetLevel := companion.Level + min(req.AddLevelCount, companionMaxLevel-companion.Level)
 
+		cost := newUpgradeCost()
 		for lvl := companion.Level; lvl < targetLevel; lvl++ {
 			if costFunc, ok := catalog.GoldCostByCategory[compDef.CompanionCategoryType]; ok {
-				goldCost := costFunc.Evaluate(lvl)
-				user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
+				cost.gold += costFunc.Evaluate(lvl)
 			}
 
 			matKey := masterdata.CompanionLevelKey{CategoryType: compDef.CompanionCategoryType, Level: lvl}
 			if mat, ok := catalog.MaterialsByKey[matKey]; ok {
-				user.Materials[mat.MaterialId] -= mat.Count
+				cost.addMaterial(mat.MaterialId, mat.Count)
 			}
 		}
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
 
 		companion.Level = targetLevel
 		companion.LatestVersion = nowMillis
@@ -73,6 +81,9 @@ func (s *CompanionServiceServer) Enhance(ctx context.Context, req *pb.CompanionE
 	})
 	if err != nil {
 		return nil, fmt.Errorf("companion enhance: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.CompanionEnhanceResponse{}, nil

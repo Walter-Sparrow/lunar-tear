@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -28,28 +29,95 @@ func (s *CharacterBoardServiceServer) ReleasePanel(ctx context.Context, req *pb.
 	catalog := s.holder.Get().CharacterBoard
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	rejected := false
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		panels := make([]masterdata.EntityMCharacterBoardPanel, 0, len(req.CharacterBoardPanelId))
+		requested := map[int32]bool{}
 		for _, panelId := range req.CharacterBoardPanelId {
 			panel, ok := catalog.PanelById[panelId]
-			if !ok {
-				log.Printf("[CharacterBoardService] unknown panelId=%d, skipping", panelId)
-				continue
+			if !ok || requested[panelId] || isBoardPanelReleased(user, panel) {
+				rejected = true
+				return
 			}
 
-			consumeBoardCosts(catalog, user, panel)
+			requested[panelId] = true
+			panels = append(panels, panel)
+		}
+
+		for _, panel := range panels {
+			if !isBoardParentReleased(catalog, user, panel, requested) {
+				rejected = true
+				return
+			}
+		}
+
+		costs := map[[2]int32]int32{}
+		for _, panel := range panels {
+			for _, cost := range catalog.ReleaseCostsByGroupId[panel.CharacterBoardPanelReleasePossessionGroupId] {
+				costs[[2]int32{cost.PossessionType, cost.PossessionId}] += cost.Count
+			}
+		}
+		for key, count := range costs {
+			if !store.HasPossession(user, model.PossessionType(key[0]), key[1], count) {
+				rejected = true
+				return
+			}
+		}
+
+		for key, count := range costs {
+			if err := store.DeductPossession(user, model.PossessionType(key[0]), key[1], count); err != nil {
+				log.Printf("[CharacterBoardService] ReleasePanel: %v", err)
+			}
+		}
+		for _, panel := range panels {
 			setBoardReleaseBit(user, panel)
 			applyBoardEffects(catalog, user, panel)
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("character board release panel: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
 
 	return &pb.ReleasePanelResponse{}, nil
 }
 
-func consumeBoardCosts(catalog *masterdata.CharacterBoardCatalog, user *store.UserState, panel masterdata.EntityMCharacterBoardPanel) {
-	costs := catalog.ReleaseCostsByGroupId[panel.CharacterBoardPanelReleasePossessionGroupId]
-	for _, cost := range costs {
-		store.DeductPossession(user, model.PossessionType(cost.PossessionType), cost.PossessionId, cost.Count)
+func isBoardParentReleased(catalog *masterdata.CharacterBoardCatalog, user *store.UserState, panel masterdata.EntityMCharacterBoardPanel, requested map[int32]bool) bool {
+	if panel.ParentCharacterBoardPanelId == 0 || requested[panel.ParentCharacterBoardPanelId] {
+		return true
 	}
+
+	parent, ok := catalog.PanelById[panel.ParentCharacterBoardPanelId]
+
+	return ok && isBoardPanelReleased(user, parent)
+}
+
+func boardReleaseBit(board *store.CharacterBoardState, panel masterdata.EntityMCharacterBoardPanel) (*int32, int32, bool) {
+	bitFieldIndex := (panel.SortOrder - 1) / 32
+	bitPosition := (panel.SortOrder - 1) % 32
+	mask := int32(1 << uint(bitPosition))
+
+	switch bitFieldIndex {
+	case 0:
+		return &board.PanelReleaseBit1, mask, true
+	case 1:
+		return &board.PanelReleaseBit2, mask, true
+	case 2:
+		return &board.PanelReleaseBit3, mask, true
+	case 3:
+		return &board.PanelReleaseBit4, mask, true
+	}
+
+	return nil, 0, false
+}
+
+func isBoardPanelReleased(user *store.UserState, panel masterdata.EntityMCharacterBoardPanel) bool {
+	board := user.CharacterBoards[panel.CharacterBoardId]
+	field, mask, ok := boardReleaseBit(&board, panel)
+
+	return ok && *field&mask != 0
 }
 
 func setBoardReleaseBit(user *store.UserState, panel masterdata.EntityMCharacterBoardPanel) {
@@ -57,19 +125,8 @@ func setBoardReleaseBit(user *store.UserState, panel masterdata.EntityMCharacter
 	board := user.CharacterBoards[boardId]
 	board.CharacterBoardId = boardId
 
-	bitFieldIndex := (panel.SortOrder - 1) / 32
-	bitPosition := (panel.SortOrder - 1) % 32
-	mask := int32(1 << uint(bitPosition))
-
-	switch bitFieldIndex {
-	case 0:
-		board.PanelReleaseBit1 |= mask
-	case 1:
-		board.PanelReleaseBit2 |= mask
-	case 2:
-		board.PanelReleaseBit3 |= mask
-	case 3:
-		board.PanelReleaseBit4 |= mask
+	if field, mask, ok := boardReleaseBit(&board, panel); ok {
+		*field |= mask
 	}
 
 	user.CharacterBoards[boardId] = board

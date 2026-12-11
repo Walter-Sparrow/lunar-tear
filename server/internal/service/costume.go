@@ -38,6 +38,7 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 
 	isGreatSuccess := false
 	surplus := map[int32]int32{}
+	rejected := false
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
@@ -76,15 +77,21 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 			expMultiplier = greatSuccessExpMultiplier
 		}
 
-		spend := spendEnhanceMaterials(user, req.Materials, catalog.Materials, cm.SkillfulWeaponType,
+		spend, valid := planEnhanceMaterials(user, req.Materials, catalog.Materials, cm.SkillfulWeaponType,
 			config.MaterialSameWeaponExpCoefficientPermil, expMultiplier, gameutil.MaxLevelExp(thresholds, maxLevel)-costume.Exp)
-		surplus = spend.surplus
-
+		cost := newUpgradeCost()
 		if costFunc, ok := catalog.EnhanceCostByRarity[cm.RarityType]; ok && spend.count > 0 {
-			goldCost := costFunc.Evaluate(spend.count)
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
-			log.Printf("[CostumeService] Enhance: gold cost=%d (materials=%d)", goldCost, spend.count)
+			cost.gold = costFunc.Evaluate(spend.count)
 		}
+		if !valid || !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		spend.apply(user)
+		surplus = spend.surplus
+		user.ConsumableItems[config.ConsumableItemIdForGold] -= cost.gold
+		log.Printf("[CostumeService] Enhance: gold cost=%d (materials=%d)", cost.gold, spend.count)
 
 		costume.Exp += spend.exp
 		costume.Level, costume.Exp = gameutil.ApplyExpWithMaxLevel(costume.Exp, thresholds, maxLevel)
@@ -98,6 +105,9 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume enhance: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.EnhanceResponse{
@@ -115,6 +125,7 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
@@ -122,27 +133,31 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
 			return
 		}
 
-		awakenRow, ok := catalog.AwakenByCostumeId[costume.CostumeId]
-		if !ok {
+		if _, ok := catalog.AwakenByCostumeId[costume.CostumeId]; !ok {
 			log.Printf("[CostumeService] Awaken: no awaken data for costumeId=%d", costume.CostumeId)
 			return
 		}
 
 		nextStep := costume.AwakenCount + 1
-
-		if gold, ok := catalog.AwakenPriceByGroup[awakenRow.CostumeAwakenPriceGroupId]; ok {
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= gold
-			log.Printf("[CostumeService] Awaken: gold cost=%d", gold)
+		if nextStep > catalog.AwakenStepCount(costume.CostumeId) {
+			rejected = true
+			return
 		}
 
-		for materialId, count := range req.Materials {
-			cur := user.Materials[materialId]
-			if cur < count {
-				log.Printf("[CostumeService] Awaken: insufficient material id=%d have=%d need=%d", materialId, cur, count)
-				count = cur
-			}
-			user.Materials[materialId] = cur - count
+		cost := newUpgradeCost()
+		required := map[int32]int32{}
+		for _, mat := range catalog.AwakenStepMaterials(costume.CostumeId, nextStep) {
+			required[mat.MaterialId] += mat.Count
+			cost.addMaterial(mat.MaterialId, mat.Count)
 		}
+		cost.gold = catalog.AwakenGold(costume.CostumeId)
+		if !matchesRequiredMaterials(req.Materials, required) || !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
+		log.Printf("[CostumeService] Awaken: gold cost=%d", cost.gold)
 
 		costume.AwakenCount = nextStep
 		costume.LatestVersion = nowMillis
@@ -153,6 +168,9 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume awaken: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.AwakenResponse{}, nil
@@ -167,6 +185,7 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
@@ -204,33 +223,32 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 		}
 		maxLevel := maxLevelFunc.Evaluate(1)
 
-		addCount := req.AddLevelCount
-		if currentLevel+addCount > maxLevel {
-			addCount = maxLevel - currentLevel
+		if req.AddLevelCount < 1 {
+			rejected = true
+			return
 		}
+		addCount := min(req.AddLevelCount, maxLevel-currentLevel)
 		if addCount <= 0 {
 			log.Printf("[CostumeService] EnhanceActiveSkill: already at max level %d", currentLevel)
 			return
 		}
 
+		cost := newUpgradeCost()
 		for lvl := currentLevel; lvl < currentLevel+addCount; lvl++ {
-			key := [2]int32{enhanceMatId, lvl}
-			mats := catalog.ActiveSkillEnhanceMats[key]
-			for _, mat := range mats {
-				cur := user.Materials[mat.MaterialId]
-				cost := mat.Count
-				if cur < cost {
-					log.Printf("[CostumeService] EnhanceActiveSkill: insufficient material id=%d have=%d need=%d", mat.MaterialId, cur, cost)
-					cost = cur
-				}
-				user.Materials[mat.MaterialId] = cur - cost
+			for _, mat := range catalog.ActiveSkillEnhanceMats[[2]int32{enhanceMatId, lvl}] {
+				cost.addMaterial(mat.MaterialId, mat.Count)
 			}
 
 			if costFunc, ok := catalog.ActiveSkillCostByRarity[cm.RarityType]; ok {
-				goldCost := costFunc.Evaluate(lvl + 1)
-				user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
+				cost.gold += costFunc.Evaluate(lvl + 1)
 			}
 		}
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
 
 		skill.UserCostumeUuid = req.UserCostumeUuid
 		skill.Level = currentLevel + addCount
@@ -241,6 +259,9 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume enhance active skill: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.EnhanceActiveSkillResponse{}, nil
@@ -255,6 +276,7 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
@@ -273,22 +295,27 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 			return
 		}
 
+		cost := newUpgradeCost()
+		accepted, requiredCount := catalog.LimitBreakMaterials(cm)
 		totalMaterialCount := int32(0)
 		for materialId, count := range req.Materials {
-			cur := user.Materials[materialId]
-			if cur < count {
-				log.Printf("[CostumeService] LimitBreak: insufficient material id=%d have=%d need=%d", materialId, cur, count)
-				count = cur
+			if count < 1 || !accepted[materialId] {
+				rejected = true
+				return
 			}
-			user.Materials[materialId] = cur - count
+			cost.addMaterial(materialId, count)
 			totalMaterialCount += count
 		}
-
 		if costFunc, ok := catalog.LimitBreakCostByRarity[cm.RarityType]; ok && totalMaterialCount > 0 {
-			goldCost := costFunc.Evaluate(totalMaterialCount)
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
-			log.Printf("[CostumeService] LimitBreak: gold cost=%d", goldCost)
+			cost.gold = costFunc.Evaluate(totalMaterialCount)
 		}
+		if totalMaterialCount != requiredCount || !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
+		log.Printf("[CostumeService] LimitBreak: gold cost=%d", cost.gold)
 
 		costume.LimitBreakCount++
 		costume.LatestVersion = nowMillis
@@ -298,6 +325,9 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume limit break: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.LimitBreakResponse{}, nil
@@ -312,6 +342,7 @@ func (s *CostumeServiceServer) UnlockLotteryEffectSlot(ctx context.Context, req 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
@@ -325,23 +356,26 @@ func (s *CostumeServiceServer) UnlockLotteryEffectSlot(ctx context.Context, req 
 			return
 		}
 
-		user.ConsumableItems[config.ConsumableItemIdForGold] -= config.CostumeLotteryEffectUnlockSlotConsumeGold
-
-		mats := catalog.LotteryEffectMats[effectRow.CostumeLotteryEffectUnlockMaterialGroupId]
-		for _, mat := range mats {
-			cur := user.Materials[mat.MaterialId]
-			cost := mat.Count
-			if cur < cost {
-				log.Printf("[CostumeService] UnlockLotteryEffectSlot: insufficient material id=%d have=%d need=%d", mat.MaterialId, cur, cost)
-				cost = cur
-			}
-			user.Materials[mat.MaterialId] = cur - cost
-		}
-
 		key := store.CostumeLotteryEffectKey{
 			UserCostumeUuid: req.UserCostumeUuid,
 			SlotNumber:      req.SlotNumber,
 		}
+		if _, unlocked := user.CostumeLotteryEffects[key]; unlocked {
+			rejected = true
+			return
+		}
+
+		cost := newUpgradeCost()
+		cost.gold = config.CostumeLotteryEffectUnlockSlotConsumeGold
+		for _, mat := range catalog.LotteryEffectMats[effectRow.CostumeLotteryEffectUnlockMaterialGroupId] {
+			cost.addMaterial(mat.MaterialId, mat.Count)
+		}
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
 		user.CostumeLotteryEffects[key] = store.CostumeLotteryEffectState{
 			UserCostumeUuid: req.UserCostumeUuid,
 			SlotNumber:      req.SlotNumber,
@@ -357,6 +391,9 @@ func (s *CostumeServiceServer) UnlockLotteryEffectSlot(ctx context.Context, req 
 	if err != nil {
 		return nil, fmt.Errorf("costume unlock lottery effect slot: %w", err)
 	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
 
 	return &pb.UnlockLotteryEffectSlotResponse{}, nil
 }
@@ -370,6 +407,7 @@ func (s *CostumeServiceServer) DrawLotteryEffect(ctx context.Context, req *pb.Dr
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
@@ -389,18 +427,26 @@ func (s *CostumeServiceServer) DrawLotteryEffect(ctx context.Context, req *pb.Dr
 			return
 		}
 
-		user.ConsumableItems[config.ConsumableItemIdForGold] -= config.CostumeLotteryEffectDrawSlotConsumeGold
-
-		mats := catalog.LotteryEffectMats[effectRow.CostumeLotteryEffectDrawMaterialGroupId]
-		for _, mat := range mats {
-			cur := user.Materials[mat.MaterialId]
-			cost := mat.Count
-			if cur < cost {
-				log.Printf("[CostumeService] DrawLotteryEffect: insufficient material id=%d have=%d need=%d", mat.MaterialId, cur, cost)
-				cost = cur
-			}
-			user.Materials[mat.MaterialId] = cur - cost
+		key := store.CostumeLotteryEffectKey{
+			UserCostumeUuid: req.UserCostumeUuid,
+			SlotNumber:      req.SlotNumber,
 		}
+		if _, unlocked := user.CostumeLotteryEffects[key]; !unlocked {
+			rejected = true
+			return
+		}
+
+		cost := newUpgradeCost()
+		cost.gold = config.CostumeLotteryEffectDrawSlotConsumeGold
+		for _, mat := range catalog.LotteryEffectMats[effectRow.CostumeLotteryEffectDrawMaterialGroupId] {
+			cost.addMaterial(mat.MaterialId, mat.Count)
+		}
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
 
 		totalWeight := int32(0)
 		for _, row := range oddsPool {
@@ -416,10 +462,6 @@ func (s *CostumeServiceServer) DrawLotteryEffect(ctx context.Context, req *pb.Dr
 			}
 		}
 
-		key := store.CostumeLotteryEffectKey{
-			UserCostumeUuid: req.UserCostumeUuid,
-			SlotNumber:      req.SlotNumber,
-		}
 		existing := user.CostumeLotteryEffects[key]
 		if existing.OddsNumber == 0 {
 			existing.UserCostumeUuid = req.UserCostumeUuid
@@ -441,6 +483,9 @@ func (s *CostumeServiceServer) DrawLotteryEffect(ctx context.Context, req *pb.Dr
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume draw lottery effect: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.DrawLotteryEffectResponse{}, nil
@@ -482,4 +527,20 @@ func (s *CostumeServiceServer) ConfirmLotteryEffect(ctx context.Context, req *pb
 	}
 
 	return &pb.ConfirmLotteryEffectResponse{}, nil
+}
+
+func matchesRequiredMaterials(requested, required map[int32]int32) bool {
+	for materialId, count := range requested {
+		if count != required[materialId] {
+			return false
+		}
+	}
+
+	for materialId, count := range required {
+		if requested[materialId] != count {
+			return false
+		}
+	}
+
+	return true
 }

@@ -2,31 +2,73 @@ package service
 
 import (
 	"cmp"
-	"log"
 	"slices"
 
 	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
+
+type upgradeCost struct {
+	materials map[int32]int32
+	gold      int32
+}
+
+func newUpgradeCost() *upgradeCost {
+	return &upgradeCost{materials: map[int32]int32{}}
+}
+
+func (c *upgradeCost) addMaterial(materialId, count int32) {
+	c.materials[materialId] += count
+}
+
+func (c *upgradeCost) affordable(user *store.UserState, goldId int32) bool {
+	if !store.HasPossession(user, model.PossessionTypeConsumableItem, goldId, c.gold) {
+		return false
+	}
+
+	for materialId, count := range c.materials {
+		if !store.HasPossession(user, model.PossessionTypeMaterial, materialId, count) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func (c *upgradeCost) pay(user *store.UserState, goldId int32) {
+	for materialId, count := range c.materials {
+		user.Materials[materialId] -= count
+		if user.Materials[materialId] <= 0 {
+			delete(user.Materials, materialId)
+		}
+	}
+	user.ConsumableItems[goldId] -= c.gold
+}
 
 type enhanceMaterialSpend struct {
 	exp     int32
 	count   int32
+	used    map[int32]int32
 	surplus map[int32]int32
 }
 
-func spendEnhanceMaterials(user *store.UserState, requested map[int32]int32, materials map[int32]masterdata.EntityMMaterial, targetWeaponType, sameWeaponExpPermil, expMultiplier, missingExp int32) enhanceMaterialSpend {
-	spend := enhanceMaterialSpend{surplus: map[int32]int32{}}
+func planEnhanceMaterials(user *store.UserState, requested map[int32]int32, materials map[int32]masterdata.EntityMMaterial, targetWeaponType, sameWeaponExpPermil, expMultiplier, missingExp int32) (enhanceMaterialSpend, bool) {
+	spend := enhanceMaterialSpend{used: map[int32]int32{}, surplus: map[int32]int32{}}
 
 	ids := make([]int32, 0, len(requested))
 	for materialId, count := range requested {
-		if _, ok := materials[materialId]; !ok {
-			log.Printf("[EnhanceMaterial] material id=%d not found, skipping", materialId)
-			continue
+		if count < 0 {
+			return spend, false
 		}
-		if cur := user.Materials[materialId]; cur < count {
-			log.Printf("[EnhanceMaterial] insufficient material id=%d have=%d need=%d", materialId, cur, count)
+		if _, ok := materials[materialId]; !ok {
+			return spend, false
+		}
+		if !store.HasPossession(user, model.PossessionTypeMaterial, materialId, count) {
+			return spend, false
+		}
+		if count == 0 {
 			continue
 		}
 
@@ -56,7 +98,7 @@ func spendEnhanceMaterials(user *store.UserState, requested map[int32]int32, mat
 		unitExp *= expMultiplier
 
 		used := gameutil.UnitsUntilExp(missingExp, unitExp, count)
-		user.Materials[materialId] -= used
+		spend.used[materialId] = used
 		spend.exp += unitExp * used
 		spend.count += used
 		missingExp -= unitExp * used
@@ -66,5 +108,11 @@ func spendEnhanceMaterials(user *store.UserState, requested map[int32]int32, mat
 		}
 	}
 
-	return spend
+	return spend, true
+}
+
+func (s enhanceMaterialSpend) apply(user *store.UserState) {
+	for materialId, used := range s.used {
+		user.Materials[materialId] -= used
+	}
 }

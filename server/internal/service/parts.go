@@ -37,7 +37,7 @@ func (s *PartsServiceServer) Protect(ctx context.Context, req *pb.PartsProtectRe
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for _, uuid := range req.UserPartsUuid {
 			part, ok := user.Parts[uuid]
 			if !ok {
@@ -49,6 +49,9 @@ func (s *PartsServiceServer) Protect(ctx context.Context, req *pb.PartsProtectRe
 			user.Parts[uuid] = part
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("parts protect: %w", err)
+	}
 
 	return &pb.PartsProtectResponse{}, nil
 }
@@ -59,7 +62,7 @@ func (s *PartsServiceServer) Unprotect(ctx context.Context, req *pb.PartsUnprote
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for _, uuid := range req.UserPartsUuid {
 			part, ok := user.Parts[uuid]
 			if !ok {
@@ -71,6 +74,9 @@ func (s *PartsServiceServer) Unprotect(ctx context.Context, req *pb.PartsUnprote
 			user.Parts[uuid] = part
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("parts unprotect: %w", err)
+	}
 
 	return &pb.PartsUnprotectResponse{}, nil
 }
@@ -141,6 +147,7 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 	nowMillis := gametime.NowMillis()
 
 	isSuccess := false
+	rejected := false
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		part, ok := user.Parts[req.UserPartsUuid]
@@ -171,9 +178,9 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 			goldCost = prices[part.Level]
 		}
 
-		currentGold := user.ConsumableItems[config.ConsumableItemIdForGold]
-		if currentGold < goldCost {
-			log.Printf("[PartsService] Enhance: insufficient gold have=%d need=%d", currentGold, goldCost)
+		if !store.HasPossession(user, model.PossessionTypeConsumableItem, config.ConsumableItemIdForGold, goldCost) {
+			log.Printf("[PartsService] Enhance: insufficient gold need=%d", goldCost)
+			rejected = true
 			return
 		}
 
@@ -210,6 +217,9 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 	})
 	if err != nil {
 		return nil, fmt.Errorf("parts enhance: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.PartsEnhanceResponse{
