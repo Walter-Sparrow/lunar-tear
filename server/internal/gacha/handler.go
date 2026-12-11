@@ -6,6 +6,7 @@ import (
 	"math/rand"
 
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
@@ -61,14 +62,23 @@ func (h *GachaHandler) HandleDraw(
 		return nil, err
 	}
 
-	totalCost := phase.Price * execCount
+	if execCount < 1 || (phase.LimitExecCount > 0 && execCount > phase.LimitExecCount) {
+		return nil, fmt.Errorf("invalid execCount %d for phase %d", execCount, phase.PhaseId)
+	}
+
+	totalCost, costFits := gameutil.MulInt32(phase.Price, execCount)
+	totalDraws, drawsFit := gameutil.MulInt32(phase.DrawCount, execCount)
+	if !costFits || !drawsFit {
+		return nil, fmt.Errorf("execCount %d overflows phase %d", execCount, phase.PhaseId)
+	}
+
 	if totalCost > 0 {
 		if err := store.DeductPrice(user, phase.PriceType, phase.PriceId, totalCost); err != nil {
-			log.Printf("[GachaHandler] DeductPrice failed (proceeding): %v", err)
+			return nil, fmt.Errorf("deduct price: %w", err)
 		}
 	}
 
-	drawCount := int(phase.DrawCount * execCount)
+	drawCount := int(totalDraws)
 	nowMillis := gametime.NowMillis()
 
 	bs := user.Gacha.BannerStates[entry.GachaId]

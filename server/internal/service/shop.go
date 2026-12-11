@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
@@ -35,22 +37,35 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
 	nowMillis := gametime.NowMillis()
 
 	soldOut := false
+	rejection := model.NetworkMessageCode(0)
 	overflow := []*pb.Possession{}
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		restockShopItems(catalog, user, nowMillis)
+
+		prices := map[[2]int32]int64{}
 		for shopItemId, qty := range req.ShopItems {
+			item, ok := catalog.Items[shopItemId]
+			if !ok || !isValidShopQuantity(cat, user, shopItemId, qty) {
+				rejection = model.NetworkMessageCodeProcessFailed
+				return
+			}
 			if exceedsShopStock(catalog, user, shopItemId, qty) {
 				soldOut = true
+				return
+			}
+
+			totalPrice, _ := gameutil.MulInt32(item.Price, qty)
+			prices[[2]int32{item.PriceType, item.PriceId}] += int64(totalPrice)
+		}
+		for key, amount := range prices {
+			if amount > math.MaxInt32 || !store.HasPrice(user, key[0], key[1], int32(amount)) {
+				rejection = shopPriceRejection(key[0])
 				return
 			}
 		}
 
 		for shopItemId, qty := range req.ShopItems {
-			item, ok := catalog.Items[shopItemId]
-			if !ok {
-				log.Printf("[ShopService] Buy: unknown shopItemId=%d, skipping", shopItemId)
-				continue
-			}
+			item := catalog.Items[shopItemId]
 
 			totalPrice := item.Price * qty
 			if err := store.DeductPrice(user, item.PriceType, item.PriceId, totalPrice); err != nil {
@@ -77,6 +92,9 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
 	}
 	if soldOut {
 		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
+	if rejection != 0 {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejection)
 	}
 
 	return &pb.BuyResponse{
@@ -151,6 +169,7 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 	nowMillis := gametime.NowMillis()
 
 	soldOut := false
+	rejection := model.NetworkMessageCode(0)
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		item, ok := catalog.Items[req.ShopItemId]
 		if !ok {
@@ -166,6 +185,8 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 
 		if err := store.DeductPrice(user, item.PriceType, item.PriceId, item.Price); err != nil {
 			log.Printf("[ShopService] CreatePurchaseTransaction: deduct failed: %v", err)
+			rejection = shopPriceRejection(item.PriceType)
+			return
 		}
 
 		grantShopContents(cat, user, req.ShopItemId, 1, nowMillis)
@@ -186,6 +207,9 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 	}
 	if soldOut {
 		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
+	if rejection != 0 {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejection)
 	}
 
 	txId := fmt.Sprintf("tx_%d_%d_%d", userId, req.ShopItemId, nowMillis)
@@ -252,7 +276,33 @@ func exceedsShopStock(catalog *masterdata.ShopCatalog, user *store.UserState, sh
 		return false
 	}
 
-	return user.ShopItems[shopItemId].BoughtCount+qty > stock.MaxCount
+	return int64(user.ShopItems[shopItemId].BoughtCount)+int64(qty) > int64(stock.MaxCount)
+}
+
+func isValidShopQuantity(cat *runtime.Catalogs, user *store.UserState, shopItemId, qty int32) bool {
+	if qty < 1 || int64(user.ShopItems[shopItemId].BoughtCount)+int64(qty) > math.MaxInt32 {
+		return false
+	}
+
+	if _, fits := gameutil.MulInt32(cat.Shop.Items[shopItemId].Price, qty); !fits {
+		return false
+	}
+
+	for _, content := range cat.Shop.Contents[shopItemId] {
+		if _, fits := gameutil.MulInt32(content.Count, qty); !fits {
+			return false
+		}
+	}
+
+	return true
+}
+
+func shopPriceRejection(priceType int32) model.NetworkMessageCode {
+	if priceType == model.PriceTypeGem || priceType == model.PriceTypePaidGem {
+		return model.NetworkMessageCodeNotEnoughGem
+	}
+
+	return model.NetworkMessageCodeProcessFailed
 }
 
 // Weapons and parts beyond the possession cap go to the gift box with the text

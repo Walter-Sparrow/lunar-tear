@@ -28,6 +28,10 @@ func LoadGachaCatalog() ([]store.GachaCatalogEntry, map[int32]GachaMedalInfo, er
 	if err != nil {
 		return nil, nil, fmt.Errorf("load mom banner table: %w", err)
 	}
+	config, err := LoadGameConfig()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load game config: %w", err)
+	}
 
 	gachaToMedal := make(map[int32]EntityMGachaMedal)
 	medalInfoByGacha := make(map[int32]GachaMedalInfo)
@@ -83,14 +87,14 @@ func LoadGachaCatalog() ([]store.GachaCatalogEntry, map[int32]GachaMedalInfo, er
 		if hasMedal {
 			medalId = medal.GachaMedalId
 			medalConsumableId = medal.ConsumableItemId
-			ceilingCount = model.PityCeilingCount
+			ceilingCount = medal.CeilingCount
 		}
 
 		var pricePhases []store.GachaPricePhaseEntry
 		if isChapter {
 			pricePhases = buildChapterPricePhases(gachaId)
 		} else {
-			pricePhases = buildPremiumBasicPricePhases(gachaId)
+			pricePhases = buildPremiumBasicPricePhases(gachaId, config.ConsumableItemIdForPremiumGachaTicket)
 		}
 
 		relMainQuest := int32(0)
@@ -155,7 +159,7 @@ func LoadGachaCatalog() ([]store.GachaCatalogEntry, map[int32]GachaMedalInfo, er
 			SortOrder:             first.SortOrderDesc,
 			BannerAssetName:       first.BannerAssetName,
 			GroupId:               gachaId,
-			CeilingCount:          model.PityCeilingCount,
+			CeilingCount:          medal.CeilingCount,
 			PricePhases:           pricePhases,
 			MaxStepNumber:         maxStep,
 		})
@@ -261,7 +265,7 @@ func buildChapterPromotionItems(materials []GachaPoolItem) []store.GachaPromotio
 	return items
 }
 
-func buildPremiumBasicPricePhases(gachaId int32) []store.GachaPricePhaseEntry {
+func buildPremiumBasicPricePhases(gachaId, premiumTicketId int32) []store.GachaPricePhaseEntry {
 	return []store.GachaPricePhaseEntry{
 		{
 			PhaseId:      gachaId*model.PhaseIdMultiplier + 1,
@@ -282,7 +286,7 @@ func buildPremiumBasicPricePhases(gachaId int32) []store.GachaPricePhaseEntry {
 		{
 			PhaseId:      gachaId*model.PhaseIdMultiplier + 3,
 			PriceType:    model.PriceTypeConsumableItem,
-			PriceId:      model.ConsumableIdPremiumTicket,
+			PriceId:      premiumTicketId,
 			Price:        1,
 			RegularPrice: 1,
 			DrawCount:    1,

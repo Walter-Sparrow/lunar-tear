@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -160,12 +161,8 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 	handler := cat.GachaHandler
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	execCount := req.ExecCount
-	if execCount <= 0 {
-		execCount = 1
-	}
-
 	var drawResult *gacha.DrawResult
+	rejection := model.NetworkMessageCode(0)
 	ownedCostumes := map[int32]bool{}
 	ownedWeapons := map[int32]bool{}
 	updatedUser, err := s.users.UpdateUser(userId, func(user *store.UserState) {
@@ -176,10 +173,13 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 			ownedWeapons[w.WeaponId] = true
 		}
 		var drawErr error
-		drawResult, drawErr = handler.HandleDraw(user, *entry, req.GachaPricePhaseId, execCount)
+		drawResult, drawErr = handler.HandleDraw(user, *entry, req.GachaPricePhaseId, req.ExecCount)
 		if drawErr != nil {
 			log.Printf("[GachaService] Draw error: %v", drawErr)
-			drawResult = &gacha.DrawResult{}
+			rejection = model.NetworkMessageCodeProcessFailed
+			if errors.Is(drawErr, store.ErrNotEnoughGem) {
+				rejection = model.NetworkMessageCodeNotEnoughGem
+			}
 			return
 		}
 
@@ -192,6 +192,9 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 	})
 	if err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
+	}
+	if rejection != 0 {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejection)
 	}
 
 	for i, item := range drawResult.Items {

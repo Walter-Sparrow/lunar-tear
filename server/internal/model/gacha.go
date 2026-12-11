@@ -64,10 +64,7 @@ const MomBannerDomainGacha int32 = 1
 
 const StepUpGroupDivisor int32 = 1000
 
-const (
-	PityCeilingCount int32 = 200
-	MedalCountCap    int32 = 9999
-)
+const MedalCountCap int32 = 9999
 
 const (
 	PremiumSinglePullPrice int32 = 300
@@ -115,7 +112,4 @@ const (
 
 const PhaseIdMultiplier int32 = 10
 
-const (
-	ConsumableIdPremiumTicket int32 = 1
-	ConsumableIdChapterTicket int32 = 2
-)
+const ConsumableIdChapterTicket int32 = 2

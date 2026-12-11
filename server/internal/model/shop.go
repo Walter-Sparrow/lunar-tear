@@ -16,3 +16,5 @@ const (
 	AutoResetTypeDaily   AutoResetType = 2
 	AutoResetTypeMonthly AutoResetType = 3
 )
+
+const ShopWeeklyResetPeriodDays int32 = 7

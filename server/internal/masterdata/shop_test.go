@@ -11,6 +11,7 @@ func TestShopLimitedStockResetBoundary(t *testing.T) {
 	now := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC).UnixMilli()
 	dayStart := time.Date(2026, 5, 20, 8, 0, 0, 0, time.UTC).UnixMilli()
 	monthStart := time.Date(2026, 5, 1, 8, 0, 0, 0, time.UTC).UnixMilli()
+	weekStart := time.Date(2026, 5, 18, 8, 0, 0, 0, time.UTC).UnixMilli()
 
 	tests := []struct {
 		name  string
@@ -20,7 +21,8 @@ func TestShopLimitedStockResetBoundary(t *testing.T) {
 	}{
 		{"daily", ShopLimitedStock{ResetType: model.AutoResetTypeDaily, ResetPeriod: 1}, dayStart, true},
 		{"monthly", ShopLimitedStock{ResetType: model.AutoResetTypeMonthly, ResetPeriod: 1}, monthStart, true},
-		{"daily every 7", ShopLimitedStock{ResetType: model.AutoResetTypeDaily, ResetPeriod: 7}, 0, false},
+		{"daily every 7 is weekly", ShopLimitedStock{ResetType: model.AutoResetTypeDaily, ResetPeriod: 7}, weekStart, true},
+		{"daily every 3", ShopLimitedStock{ResetType: model.AutoResetTypeDaily, ResetPeriod: 3}, 0, false},
 		{"none", ShopLimitedStock{ResetType: model.AutoResetTypeNone}, 0, false},
 	}
 	for _, tt := range tests {

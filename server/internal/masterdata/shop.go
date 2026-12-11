@@ -20,9 +20,13 @@ type ShopLimitedStock struct {
 	ResetPeriod int32
 }
 
-// The client only labels daily and monthly resets with their boundary; a
-// period other than 1 has no stated boundary.
+// The client only labels daily and monthly resets with their boundary. A daily
+// reset spread over a week is the weekly one, which turns over on the game's
+// week boundary; any other period has no stated boundary.
 func (s ShopLimitedStock) ResetBoundary(nowMillis int64) (int64, bool) {
+	if s.isWeekly() {
+		return gametime.WeeklyVersion(nowMillis), true
+	}
 	if s.ResetPeriod != 1 {
 		return 0, false
 	}
@@ -38,7 +42,11 @@ func (s ShopLimitedStock) ResetBoundary(nowMillis int64) (int64, bool) {
 }
 
 func (s ShopLimitedStock) IsEnforced() bool {
-	return s.ResetType == model.AutoResetTypeNone || s.ResetPeriod == 1
+	return s.ResetType == model.AutoResetTypeNone || s.ResetPeriod == 1 || s.isWeekly()
+}
+
+func (s ShopLimitedStock) isWeekly() bool {
+	return s.ResetType == model.AutoResetTypeDaily && s.ResetPeriod == model.ShopWeeklyResetPeriodDays
 }
 
 type ShopCatalog struct {
