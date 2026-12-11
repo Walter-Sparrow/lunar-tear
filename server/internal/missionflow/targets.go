@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"lunar-tear/server/internal/model"
 )
@@ -12,8 +13,9 @@ import (
 var targetsJSON []byte
 
 type target struct {
-	Ids           []int32 `json:"ids"`
-	BoardGroupIds []int32 `json:"boardGroupIds"`
+	Domain        model.MissionTargetDomain `json:"domain"`
+	Ids           []int32                   `json:"ids"`
+	BoardGroupIds []int32                   `json:"boardGroupIds"`
 }
 
 type targets struct {
@@ -28,6 +30,10 @@ func loadTargets() (*targets, error) {
 	}
 
 	return &t, nil
+}
+
+func (t *target) contains(id int32) bool {
+	return t == nil || slices.Contains(t.Ids, id)
 }
 
 func (t *targets) lookup(conditionType model.MissionClearConditionType, optionGroupId int32) (*target, bool) {

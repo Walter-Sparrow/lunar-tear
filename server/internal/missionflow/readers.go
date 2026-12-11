@@ -3,94 +3,8 @@ package missionflow
 import (
 	"math/bits"
 
-	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
-
-type conditionSource struct {
-	obtain      func(*updateView, *target) (int32, bool)
-	takesTarget bool
-	needsTarget bool
-}
-
-var conditionSources = map[model.MissionClearConditionType]conditionSource{
-	model.MissionClearConditionTypeUserLevel:                         {obtain: fromState(readUserLevel)},
-	model.MissionClearConditionTypeUserLoginByCount:                  {obtain: fromState(readTotalLoginCount)},
-	model.MissionClearConditionTypeMaxDeckPower:                      {obtain: fromState(readMaxDeckPower)},
-	model.MissionClearConditionTypeCostumeMaxLevel:                   {obtain: observeRaisedCostumeLevel, takesTarget: true},
-	model.MissionClearConditionTypeWeaponMaxLevel:                    {obtain: observeRaisedWeaponLevel, takesTarget: true},
-	model.MissionClearConditionTypeCharacterBoardPanelReleaseByCount: {obtain: fromState(readReleasedPanels), takesTarget: true},
-	model.MissionClearConditionTypeReportCount:                       {obtain: fromState(readReportCount)},
-	model.MissionClearConditionTypeCharacterRebirthCount:             {obtain: fromState(readRebirthCount), takesTarget: true, needsTarget: true},
-}
-
-func fromState(read func(*updateView, *target) int32) func(*updateView, *target) (int32, bool) {
-	return func(v *updateView, t *target) (int32, bool) {
-		return read(v, t), true
-	}
-}
-
-type valueKey struct {
-	conditionType model.MissionClearConditionType
-	optionGroupId int32
-}
-
-type observation struct {
-	value    int32
-	observed bool
-}
-
-type updateView struct {
-	before         *store.UserState
-	user           *store.UserState
-	cat            *Catalog
-	values         map[valueKey]observation
-	raisedCostumes map[int32]int32
-	raisedWeapons  map[int32]int32
-	groupPanels    map[int32]int32
-}
-
-func newUpdateView(before, after *store.UserState, cat *Catalog) *updateView {
-	return &updateView{before: before, user: after, cat: cat, values: make(map[valueKey]observation)}
-}
-
-func (v *updateView) value(m *servedMission) (int32, bool) {
-	key := valueKey{m.conditionType, m.optionGroupId}
-	if cached, ok := v.values[key]; ok {
-		return cached.value, cached.observed
-	}
-
-	value, observed := m.source.obtain(v, m.target)
-	v.values[key] = observation{value, observed}
-
-	return value, observed
-}
-
-func (v *updateView) raisedCostumeLevels() map[int32]int32 {
-	if v.raisedCostumes == nil {
-		v.raisedCostumes = make(map[int32]int32)
-		for uuid, costume := range v.user.Costumes {
-			if previous, existed := v.before.Costumes[uuid]; existed && costume.Level > previous.Level {
-				v.raisedCostumes[costume.CostumeId] = max(v.raisedCostumes[costume.CostumeId], costume.Level)
-			}
-		}
-	}
-
-	return v.raisedCostumes
-}
-
-func (v *updateView) raisedWeaponLevels() map[int32]int32 {
-	if v.raisedWeapons == nil {
-		v.raisedWeapons = make(map[int32]int32)
-		for uuid, weapon := range v.user.Weapons {
-			if previous, existed := v.before.Weapons[uuid]; existed && weapon.Level > previous.Level {
-				v.raisedWeapons[weapon.WeaponId] = max(v.raisedWeapons[weapon.WeaponId], weapon.Level)
-			}
-		}
-	}
-
-	return v.raisedWeapons
-}
 
 func (v *updateView) releasedPanelsByGroup() map[int32]int32 {
 	if v.groupPanels == nil {
@@ -159,31 +73,6 @@ func readRebirthCount(v *updateView, t *target) int32 {
 	}
 
 	return best
-}
-
-func observeRaisedCostumeLevel(v *updateView, t *target) (int32, bool) {
-	return highestObserved(v.raisedCostumeLevels(), t)
-}
-
-func observeRaisedWeaponLevel(v *updateView, t *target) (int32, bool) {
-	return highestObserved(v.raisedWeaponLevels(), t)
-}
-
-func highestObserved(levelById map[int32]int32, t *target) (int32, bool) {
-	var best int32
-	if t == nil {
-		for _, level := range levelById {
-			best = max(best, level)
-		}
-
-		return best, best > 0
-	}
-
-	for _, id := range t.Ids {
-		best = max(best, levelById[id])
-	}
-
-	return best, best > 0
 }
 
 func releasedPanels(board store.CharacterBoardState, panelMask [4]uint32) int32 {

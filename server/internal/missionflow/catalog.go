@@ -33,9 +33,10 @@ type Catalog struct {
 	reportItemIds map[int32]struct{}
 	boardGroupIds map[int32]int32
 	panelMasks    map[int32][4]uint32
+	questStamina  map[int32]int32
 }
 
-func Load(boards *masterdata.CharacterBoardCatalog) (*Catalog, error) {
+func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog) (*Catalog, error) {
 	missions, err := utils.ReadTable[masterdata.EntityMMission]("m_mission")
 	if err != nil {
 		return nil, fmt.Errorf("load mission table: %w", err)
@@ -77,6 +78,11 @@ func Load(boards *masterdata.CharacterBoardCatalog) (*Catalog, error) {
 		reportItemIds: make(map[int32]struct{}),
 		boardGroupIds: make(map[int32]int32, len(boards.BoardById)),
 		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
+		questStamina:  make(map[int32]int32, len(quests.QuestById)),
+	}
+
+	for questId, quest := range quests.QuestById {
+		catalog.questStamina[questId] = quest.Stamina
 	}
 
 	for _, item := range importantItems {
@@ -196,7 +202,12 @@ func resolveTarget(row masterdata.EntityMMission, conditionType model.MissionCle
 		return nil, false
 	}
 
-	return resolved.lookup(conditionType, row.MissionClearConditionOptionGroupId)
+	resolvedTarget, ok := resolved.lookup(conditionType, row.MissionClearConditionOptionGroupId)
+	if !ok || (source.domain != "" && resolvedTarget.Domain != source.domain) {
+		return nil, false
+	}
+
+	return resolvedTarget, true
 }
 
 func panelMask(panels []masterdata.EntityMCharacterBoardPanel) [4]uint32 {

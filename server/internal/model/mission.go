@@ -93,6 +93,14 @@ const (
 	MissionClearConditionTypePvpFinishByWinStreakCountFromUnlock    MissionClearConditionType = 74
 )
 
+type MissionTargetDomain string
+
+const (
+	MissionTargetDomainQuest   MissionTargetDomain = "quest"
+	MissionTargetDomainWeapon  MissionTargetDomain = "weapon"
+	MissionTargetDomainCostume MissionTargetDomain = "costume"
+)
+
 type MissionUnlockConditionType int32
 
 const (

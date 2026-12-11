@@ -35,7 +35,7 @@ func (c *Catalog) Evaluate(before, after *store.UserState, now time.Time) {
 			continue
 		}
 
-		if next, changed := advance(row, value, m.required, nowMillis); changed {
+		if next, changed := advance(row, m.source.mode.next(row.ProgressValue, value), m.required, nowMillis); changed {
 			after.Missions[m.id] = next
 		}
 	}

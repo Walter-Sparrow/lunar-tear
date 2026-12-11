@@ -1,0 +1,126 @@
+package missionflow
+
+import (
+	"math"
+
+	"lunar-tear/server/internal/store"
+)
+
+func rise(before, after int32) int32 {
+	return max(after-before, 0)
+}
+
+func countQuestClears(v *updateView, t *target) int32 {
+	var total int32
+	for questId, quest := range v.user.Quests {
+		if t.contains(questId) {
+			total += rise(v.before.Quests[questId].ClearCount, quest.ClearCount)
+		}
+	}
+
+	return total
+}
+
+func countQuestStamina(v *updateView, _ *target) int32 {
+	var total int64
+	for questId, quest := range v.user.Quests {
+		total += int64(rise(v.before.Quests[questId].ClearCount, quest.ClearCount)) * int64(v.cat.questStamina[questId])
+	}
+
+	return int32(min(total, int64(math.MaxInt32)))
+}
+
+func countWeaponLimitBreaks(v *updateView, t *target) int32 {
+	var total int32
+	for uuid, weapon := range v.user.Weapons {
+		if previous, existed := v.before.Weapons[uuid]; existed && t.contains(weapon.WeaponId) {
+			total += rise(previous.LimitBreakCount, weapon.LimitBreakCount)
+		}
+	}
+
+	return total
+}
+
+func countCostumeLimitBreaks(v *updateView, t *target) int32 {
+	var total int32
+	for uuid, costume := range v.user.Costumes {
+		if previous, existed := v.before.Costumes[uuid]; existed && t.contains(costume.CostumeId) {
+			total += rise(previous.LimitBreakCount, costume.LimitBreakCount)
+		}
+	}
+
+	return total
+}
+
+func countWeaponSkillRises(v *updateView, t *target) int32 {
+	var total int32
+	for uuid, skills := range v.user.WeaponSkills {
+		weapon, owned := v.user.Weapons[uuid]
+		if !owned || !t.contains(weapon.WeaponId) {
+			continue
+		}
+
+		levelBySlot := make(map[int32]int32, len(v.before.WeaponSkills[uuid]))
+		for _, previous := range v.before.WeaponSkills[uuid] {
+			levelBySlot[previous.SlotNumber] = previous.Level
+		}
+
+		for _, skill := range skills {
+			if previous, existed := levelBySlot[skill.SlotNumber]; existed {
+				total += rise(previous, skill.Level)
+			}
+		}
+	}
+
+	return total
+}
+
+func countCostumeActiveSkillRises(v *updateView, t *target) int32 {
+	var total int32
+	for uuid, skill := range v.user.CostumeActiveSkills {
+		costume, owned := v.user.Costumes[uuid]
+		previous, existed := v.before.CostumeActiveSkills[uuid]
+		if owned && existed && t.contains(costume.CostumeId) {
+			total += rise(previous.Level, skill.Level)
+		}
+	}
+
+	return total
+}
+
+func countCostumeAwakens(v *updateView, t *target) int32 {
+	var total int32
+	for uuid, costume := range v.user.Costumes {
+		if previous, existed := v.before.Costumes[uuid]; existed && t.contains(costume.CostumeId) {
+			total += rise(previous.AwakenCount, costume.AwakenCount)
+		}
+	}
+
+	return total
+}
+
+func countWeaponAwakens(v *updateView, _ *target) int32 {
+	var total int32
+	for uuid := range v.user.WeaponAwakens {
+		if _, awoken := v.before.WeaponAwakens[uuid]; !awoken {
+			total++
+		}
+	}
+
+	return total
+}
+
+func countWeaponEvolutions(v *updateView, t *target) int32 {
+	var total int32
+	for uuid, weapon := range v.user.Weapons {
+		if previous, existed := v.before.Weapons[uuid]; existed && isEvolution(previous, weapon, t) {
+			total++
+		}
+	}
+
+	return total
+}
+
+func isEvolution(before, after store.WeaponState, t *target) bool {
+	return before.WeaponId != after.WeaponId && (t.contains(before.WeaponId) || t.contains(after.WeaponId))
+}
