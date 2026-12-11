@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
+	"text/tabwriter"
 	"time"
 
 	"lunar-tear/server/internal/database"
@@ -17,6 +19,7 @@ func main() {
 	targetName := flag.String("target-name", "", "In-game name of the account to keep (must match exactly one account)")
 	claimantUser := flag.Int64("claimant-user-id", 0, "user_id of the new account whose uuid the kept account takes over; it is deleted")
 	claimantPlayer := flag.Int64("claimant-player-id", 0, "player_id of the new account whose uuid the kept account takes over; it is deleted")
+	list := flag.Bool("list", false, "Print every account and exit without changing anything")
 	yes := flag.Bool("yes", false, "Apply the change; without it only the plan is printed")
 	flag.Parse()
 
@@ -25,6 +28,14 @@ func main() {
 		log.Fatalf("open database: %v", err)
 	}
 	defer db.Close()
+
+	if *list {
+		if err := printUsers(db); err != nil {
+			log.Fatal(err)
+		}
+
+		return
+	}
 
 	target, err := resolve(db, "target", *targetUser, *targetPlayer, *targetName)
 	if err != nil {
@@ -98,7 +109,7 @@ func resolve(db *sql.DB, role string, userId, playerId int64, name string) (data
 		given++
 	}
 	if given != 1 {
-		return database.UserSummary{}, fmt.Errorf("%s: pass exactly one of --%s-user-id, --%s-player-id (the target also takes --target-name)", role, role, role)
+		return database.UserSummary{}, fmt.Errorf("%s: pass exactly one of --%s-user-id, --%s-player-id (the target also takes --target-name); run with --list to see the accounts", role, role, role)
 	}
 
 	user, err := database.FindOneUser(db, column, value)
@@ -107,4 +118,28 @@ func resolve(db *sql.DB, role string, userId, playerId int64, name string) (data
 	}
 
 	return user, nil
+}
+
+func printUsers(db *sql.DB) error {
+	users, err := database.ListUsers(db)
+	if err != nil {
+		return err
+	}
+
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "user_id\tplayer_id\tname\tlevel\tregistered\tlast login")
+	for _, u := range users {
+		fmt.Fprintf(w, "%d\t%d\t%s\t%d\t%s\t%s\n", u.UserId, u.PlayerId, u.Name, u.Level,
+			formatTime(u.RegisterDatetime, "-"), formatTime(u.LastLoginDatetime, "never"))
+	}
+
+	return w.Flush()
+}
+
+func formatTime(millis int64, zero string) string {
+	if millis <= 0 {
+		return zero
+	}
+
+	return time.UnixMilli(millis).UTC().Format("2006-01-02 15:04")
 }

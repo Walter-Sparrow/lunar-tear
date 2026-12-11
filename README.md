@@ -299,19 +299,42 @@ All targets run from the `server/` directory.
 
 ## Claim Account
 
-Transfers an existing game account to the most recently connected client. Looks up a player by their in-game name, assigns the new client's UUID to that account, and deletes the empty account the new client created.
+Gives an existing game account to a newly connected client. A new client creates an empty throwaway account on first connect. The tool moves that account's UUID onto the account you want to keep and deletes the throwaway one, so the client loads the kept account from then on.
 
-Useful when a new client connects and creates a throwaway account, but you want it to load an existing account instead.
+Use it in two steps: list the accounts to find their ids, then claim.
+
+Without `--yes` the tool only prints the plan and changes nothing. With `--yes` it first writes a backup of the database next to it (in the same directory), then applies the change in one transaction. The kept account's sessions are deleted, so its player has to log in again.
 
 ```bash
 cd server
-go run ./cmd/claim-account --name "PlayerName" --db db/game.db
+go run ./cmd/claim-account --db db/game.db --list
 ```
 
-| Flag     | Default      | Description                  |
-| -------- | ------------ | ---------------------------- |
-| `--name` | _(required)_ | In-game player name to claim |
-| `--db`   | `db/game.db` | SQLite database path         |
+```
+user_id  player_id  name    level  registered        last login
+42       1042               1      2026-12-10 18:31  2026-12-10 18:31
+7        1007       Nier    63     2026-11-02 09:15  2026-12-09 21:40
+```
+
+The newest registration is first, so the account a new client just created is at the top. Pick the account to keep (target) and the throwaway one (claimant), check the plan, then add `--yes`:
+
+```bash
+go run ./cmd/claim-account --db db/game.db --target-user-id 7 --claimant-user-id 42
+go run ./cmd/claim-account --db db/game.db --target-user-id 7 --claimant-user-id 42 --yes
+```
+
+| Flag                  | Default      | Description                                                                    |
+| --------------------- | ------------ | ------------------------------------------------------------------------------ |
+| `--db`                | `db/game.db` | SQLite database path                                                           |
+| `--list`              | `false`      | Print every account and exit; nothing is changed                               |
+| `--target-user-id`    | _(none)_     | `user_id` of the account to keep                                               |
+| `--target-player-id`  | _(none)_     | `player_id` of the account to keep                                             |
+| `--target-name`       | _(none)_     | In-game name of the account to keep; must match exactly one account            |
+| `--claimant-user-id`  | _(none)_     | `user_id` of the new account whose UUID is taken over; this account is deleted |
+| `--claimant-player-id`| _(none)_     | `player_id` of the new account whose UUID is taken over; it is deleted         |
+| `--yes`               | `false`      | Apply the change; without it only the plan is printed                          |
+
+Give exactly one of the three target flags and exactly one of the two claimant flags.
 
 ## Auth Server
 
