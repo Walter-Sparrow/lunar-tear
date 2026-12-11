@@ -23,3 +23,10 @@ func ReplenishStamina(user *UserState, maxStaminaMillis int32, nowMillis int64) 
 	user.Status.StaminaUpdateDatetime = nowMillis
 	log.Printf("[ReplenishStamina] set to %d", maxStaminaMillis)
 }
+
+func HasStamina(user *UserState, costUnits int32, maxStaminaMillis int32, nowMillis int64) bool {
+	value, updated := user.Status.StaminaMilliValue, user.Status.StaminaUpdateDatetime
+	settleGauge(&value, &updated, maxStaminaMillis, StaminaRecoveryDivisor, nowMillis)
+
+	return int64(value) >= int64(costUnits)*int64(gaugeMilliPerUnit)
+}

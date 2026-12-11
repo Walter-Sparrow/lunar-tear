@@ -26,6 +26,7 @@ const (
 	NetworkMessageCodeFriendRequestBoxFull     NetworkMessageCode = 204008
 
 	NetworkMessageCodeTimeLimitExceeded     NetworkMessageCode = 105000
+	NetworkMessageCodeNotEnoughStamina      NetworkMessageCode = 200018
 	NetworkMessageCodeNotEnoughBattlePoint  NetworkMessageCode = 200021
 	NetworkMessageCodeCharacterNotInLoadout NetworkMessageCode = 205001
 	NetworkMessageCodeNotEnoughGem          NetworkMessageCode = 290030

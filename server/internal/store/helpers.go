@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -16,19 +17,40 @@ import (
 
 const PlaceholderDeckPower int32 = 100
 
-func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
+var ErrNotEnoughGem = errors.New("not enough gems")
+
+func HasPrice(user *UserState, priceType, priceId, amount int32) bool {
+	if amount < 0 {
+		return false
+	}
+
 	switch priceType {
 	case model.PriceTypeConsumableItem:
-		cur := user.ConsumableItems[priceId]
-		if cur < amount {
-			return fmt.Errorf("insufficient consumable %d: have %d, need %d", priceId, cur, amount)
-		}
-		user.ConsumableItems[priceId] = cur - amount
+		return user.ConsumableItems[priceId] >= amount
 	case model.PriceTypeGem:
-		total := user.Gem.FreeGem + user.Gem.PaidGem
-		if total < amount {
-			return fmt.Errorf("insufficient gems: have %d, need %d", total, amount)
+		return int64(user.Gem.FreeGem)+int64(user.Gem.PaidGem) >= int64(amount)
+	case model.PriceTypePaidGem:
+		return user.Gem.PaidGem >= amount
+	case model.PriceTypePlatformPayment:
+		return true
+	}
+
+	return amount == 0
+}
+
+func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
+	if !HasPrice(user, priceType, priceId, amount) {
+		if priceType == model.PriceTypeGem || priceType == model.PriceTypePaidGem {
+			return fmt.Errorf("%w: need %d", ErrNotEnoughGem, amount)
 		}
+
+		return fmt.Errorf("insufficient price type=%d id=%d need %d", priceType, priceId, amount)
+	}
+
+	switch priceType {
+	case model.PriceTypeConsumableItem:
+		user.ConsumableItems[priceId] -= amount
+	case model.PriceTypeGem:
 		if user.Gem.FreeGem >= amount {
 			user.Gem.FreeGem -= amount
 		} else {
@@ -37,15 +59,11 @@ func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
 			user.Gem.PaidGem -= amount
 		}
 	case model.PriceTypePaidGem:
-		if user.Gem.PaidGem < amount {
-			return fmt.Errorf("insufficient paid gems: have %d, need %d", user.Gem.PaidGem, amount)
-		}
 		user.Gem.PaidGem -= amount
 	case model.PriceTypePlatformPayment:
 		// real-money purchase -- treat as free on private server
-	default:
-		log.Printf("[DeductPrice] unhandled priceType=%d priceId=%d amount=%d", priceType, priceId, amount)
 	}
+
 	return nil
 }
 
@@ -70,7 +88,30 @@ func RecordPlayActivity(user *UserState, historyType model.PlayHistoryType, nowM
 	user.PlayActivity[playhistory.ActivityKey{Category: category, Day: gametime.StartOfDayMillisAt(nowMillis)}]++
 }
 
-func DeductPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) {
+func HasPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) bool {
+	if count < 0 {
+		return false
+	}
+
+	switch possessionType {
+	case model.PossessionTypeMaterial:
+		return user.Materials[possessionId] >= count
+	case model.PossessionTypeConsumableItem:
+		return user.ConsumableItems[possessionId] >= count
+	case model.PossessionTypePaidGem:
+		return user.Gem.PaidGem >= count
+	case model.PossessionTypeFreeGem:
+		return user.Gem.FreeGem >= count
+	}
+
+	return false
+}
+
+func DeductPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) error {
+	if !HasPossession(user, possessionType, possessionId, count) {
+		return fmt.Errorf("insufficient possession type=%d id=%d need %d", possessionType, possessionId, count)
+	}
+
 	switch possessionType {
 	case model.PossessionTypeMaterial:
 		user.Materials[possessionId] -= count
@@ -86,9 +127,9 @@ func DeductPossession(user *UserState, possessionType model.PossessionType, poss
 		user.Gem.PaidGem -= count
 	case model.PossessionTypeFreeGem:
 		user.Gem.FreeGem -= count
-	default:
-		log.Printf("[DeductPossession] unhandled type=%d id=%d count=%d", possessionType, possessionId, count)
 	}
+
+	return nil
 }
 
 func GrantPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) {
