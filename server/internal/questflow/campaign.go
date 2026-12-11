@@ -77,6 +77,20 @@ func (h *QuestHandler) appendBonusDrops(user *store.UserState, drops []RewardGra
 	return drops
 }
 
+// The owned item that targets Subjugation scales its daily reward only, so the battle's own drops take the campaigns alone.
+func (h *QuestHandler) questDropBonus(user *store.UserState, t campaign.QuestTarget, nowMillis int64) campaign.DropBonus {
+	if h.Campaigns == nil {
+		return campaign.DropBonus{}
+	}
+
+	filter := h.campaignFilter(user, nowMillis)
+	if t.QuestType == campaign.QuestTypeBigHunt {
+		return h.Campaigns.CampaignDropBonus(t, filter)
+	}
+
+	return h.Campaigns.QuestDropBonus(t, filter, user.ImportantItems)
+}
+
 // The daily Subjugation reward is scaled by the owned important item effects only; the campaigns never applied to it.
 func (h *QuestHandler) ScaleBigHuntReward(user *store.UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) int32 {
 	if h.Campaigns == nil {

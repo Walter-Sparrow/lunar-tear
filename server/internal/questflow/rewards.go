@@ -181,10 +181,7 @@ func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGra
 
 func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef masterdata.EntityMQuest, target campaign.QuestTarget, userDeckNumber int32, nowMillis int64) []RewardGrant {
 	var drops []RewardGrant
-	var bonus campaign.DropBonus
-	if h.Campaigns != nil {
-		bonus = h.Campaigns.QuestDropBonus(target, h.campaignFilter(user, nowMillis), user.ImportantItems)
-	}
+	bonus := h.questDropBonus(user, target, nowMillis)
 	if questDef.QuestPickupRewardGroupId != 0 {
 		dropIds := h.PickupRewardIdsByGroupId[questDef.QuestPickupRewardGroupId]
 		ssRareRows := h.countSSRarePartsRows(dropIds)

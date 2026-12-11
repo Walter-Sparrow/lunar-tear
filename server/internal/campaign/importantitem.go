@@ -136,11 +136,17 @@ func loadItemDropEffects() ([]itemDropEffect, error) {
 }
 
 func (c *Catalog) QuestDropBonus(t QuestTarget, f Filter, ownedImportantItems map[int32]int32) DropBonus {
-	bonus := c.OwnedDropBonus(t, f, ownedImportantItems)
-	bonus.campaignRate = c.bestQuestEffectValue(QuestEffectDropRate, t, f)
-	bonus.campaignCount = c.bestQuestEffectValue(QuestEffectDropCount, t, f)
+	bonus := c.CampaignDropBonus(t, f)
+	bonus.owned = c.OwnedDropBonus(t, f, ownedImportantItems).owned
 
 	return bonus
+}
+
+func (c *Catalog) CampaignDropBonus(t QuestTarget, f Filter) DropBonus {
+	return DropBonus{
+		campaignRate:  c.bestQuestEffectValue(QuestEffectDropRate, t, f),
+		campaignCount: c.bestQuestEffectValue(QuestEffectDropCount, t, f),
+	}
 }
 
 func (c *Catalog) OwnedDropBonus(t QuestTarget, f Filter, ownedImportantItems map[int32]int32) DropBonus {
