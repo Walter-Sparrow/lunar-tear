@@ -34,6 +34,11 @@ type LabyrinthCatalog struct {
 	ClearRewardsByStage       map[labyrinthStageKey][]RewardItem
 	AccumTiersByStage         map[labyrinthStageKey][]LabyrinthStageTier
 	SeasonMilestonesByChapter map[int32][]LabyrinthSeasonMilestone
+	QuestIdsByStage           map[labyrinthStageKey][]int32
+}
+
+func (c *LabyrinthCatalog) StageQuestIds(chapterId, stageOrder int32) []int32 {
+	return c.QuestIdsByStage[labyrinthStageKey{chapterId, stageOrder}]
 }
 
 func (c *LabyrinthCatalog) StageClearReward(chapterId, stageOrder int32) []RewardItem {
@@ -99,6 +104,20 @@ func LoadLabyrinthCatalog() *LabyrinthCatalog {
 
 	clearRewards, accumTiers, seasonMilestones := loadLabyrinthRewards(seasonRows, stageRows)
 
+	questIdsByStage := make(map[labyrinthStageKey][]int32, len(stageRows))
+	questsByChapter, err := loadEventChapterQuests()
+	if err != nil {
+		log.Printf("[labyrinth] event chapter quests unavailable, mission counts disabled: %v", err)
+	}
+	for _, r := range stageRows {
+		key := labyrinthStageKey{r.EventQuestChapterId, r.StageOrder}
+		for _, q := range questsByChapter[r.EventQuestChapterId] {
+			if q.SortOrder >= r.StartSequenceSortOrder && q.SortOrder <= r.EndSequenceSortOrder {
+				questIdsByStage[key] = append(questIdsByStage[key], q.QuestId)
+			}
+		}
+	}
+
 	log.Printf("labyrinth catalog loaded: %d chapters, %d stages with clear rewards, %d with accumulation rewards, %d chapters with season rewards",
 		len(chapters), len(clearRewards), len(accumTiers), len(seasonMilestones))
 	return &LabyrinthCatalog{
@@ -106,6 +125,7 @@ func LoadLabyrinthCatalog() *LabyrinthCatalog {
 		ClearRewardsByStage:       clearRewards,
 		AccumTiersByStage:         accumTiers,
 		SeasonMilestonesByChapter: seasonMilestones,
+		QuestIdsByStage:           questIdsByStage,
 	}
 }
 

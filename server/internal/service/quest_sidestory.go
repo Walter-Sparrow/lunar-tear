@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -87,7 +88,7 @@ func (s *SideStoryQuestServiceServer) MoveSideStoryQuestProgress(ctx context.Con
 	nowMillis := gametime.NowMillis()
 	info := s.holder.Get().SideStory.QuestById[req.SideStoryQuestId]
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if info == nil || len(info.Quests) == 0 {
 			log.Printf("[SideStoryQuestService] unknown sideStoryQuestId=%d, skipping", req.SideStoryQuestId)
 			return
@@ -110,6 +111,9 @@ func (s *SideStoryQuestServiceServer) MoveSideStoryQuestProgress(ctx context.Con
 		}
 		setSideStoryScene(user, info, req.SideStoryQuestId, scene, nowMillis)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("side story quest move side story quest progress: %w", err)
+	}
 
 	return &pb.MoveSideStoryQuestResponse{}, nil
 }
@@ -122,9 +126,12 @@ func (s *SideStoryQuestServiceServer) UpdateSideStoryQuestSceneProgress(ctx cont
 	nowMillis := gametime.NowMillis()
 	info := s.holder.Get().SideStory.QuestById[req.SideStoryQuestId]
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		setSideStoryScene(user, info, req.SideStoryQuestId, req.SideStoryQuestSceneId, nowMillis)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("side story quest update side story quest scene progress: %w", err)
+	}
 
 	return &pb.UpdateSideStoryQuestSceneProgressResponse{}, nil
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"maps"
 	"slices"
@@ -50,7 +51,7 @@ func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *empty
 	var lastWeekRewards []*pb.BigHuntReward
 	isReceived := false
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for bossQuestId, bossQuest := range bhCatalog.BossQuestById {
 			st := user.BigHuntStatuses[bossQuestId]
 			if st.LastDailyRewardReceivedDayVersion >= today {
@@ -131,6 +132,9 @@ func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *empty
 		}
 		isReceived = true
 	})
+	if err != nil {
+		return nil, fmt.Errorf("reward receive big hunt reward: %w", err)
+	}
 
 	if lastWeekRewards == nil {
 		lastWeekRewards = []*pb.BigHuntReward{}

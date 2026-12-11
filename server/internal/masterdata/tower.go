@@ -14,7 +14,8 @@ type TowerTier struct {
 }
 
 type TowerCatalog struct {
-	TiersByChapter map[int32][]TowerTier
+	TiersByChapter    map[int32][]TowerTier
+	QuestIdsByChapter map[int32][]int32
 }
 
 func (c *TowerCatalog) CollectRewards(chapterId, oldCount, targetCount int32) ([]RewardItem, int32) {
@@ -79,7 +80,18 @@ func LoadTowerCatalog() (*TowerCatalog, error) {
 		tiersByChapter[chapterId] = tiers
 	}
 
+	questsByChapter, err := loadEventChapterQuests()
+	if err != nil {
+		return nil, err
+	}
+	questIdsByChapter := make(map[int32][]int32, len(tiersByChapter))
+	for chapterId := range tiersByChapter {
+		for _, q := range questsByChapter[chapterId] {
+			questIdsByChapter[chapterId] = append(questIdsByChapter[chapterId], q.QuestId)
+		}
+	}
+
 	log.Printf("tower catalog loaded: %d chapters", len(tiersByChapter))
 
-	return &TowerCatalog{TiersByChapter: tiersByChapter}, nil
+	return &TowerCatalog{TiersByChapter: tiersByChapter, QuestIdsByChapter: questIdsByChapter}, nil
 }

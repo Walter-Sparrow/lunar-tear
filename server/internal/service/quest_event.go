@@ -21,10 +21,13 @@ func (s *QuestServiceServer) StartEventQuest(ctx context.Context, req *pb.StartE
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleEventQuestStart(user, req.EventQuestChapterId, req.QuestId, req.IsBattleOnly, req.UserDeckNumber, nowMillis)
 		startAutoOrbit(user, model.QuestTypeEvent, req.EventQuestChapterId, req.QuestId, req.MaxAutoOrbitCount, nowMillis)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest start event quest: %w", err)
+	}
 
 	drops := engine.BattleDropRewards(req.QuestId)
 	pbDrops := make([]*pb.BattleDropReward, len(drops))
@@ -51,13 +54,16 @@ func (s *QuestServiceServer) FinishEventQuest(ctx context.Context, req *pb.Finis
 	var outcome questflow.FinishOutcome
 	var endedDrops []store.AutoOrbitDropEntry
 	var loopEnded bool
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		outcome = engine.HandleEventQuestFinish(user, req.EventQuestChapterId, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeEvent, req.EventQuestChapterId, req.QuestId, nowMillis, outcome.DropRewards)
 		if req.IsAnnihilated {
 			store.AddPlayHistory(user, model.PlayHistoryTypePartyEliminated, 1, nowMillis)
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest finish event quest: %w", err)
+	}
 
 	autoOrbitReward := emptyAutoOrbitReward()
 	if loopEnded {
@@ -82,9 +88,12 @@ func (s *QuestServiceServer) RestartEventQuest(ctx context.Context, req *pb.Rest
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleEventQuestRestart(user, req.EventQuestChapterId, req.QuestId, gametime.NowMillis())
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest restart event quest: %w", err)
+	}
 
 	return &pb.RestartEventQuestResponse{
 		BattleDropReward: []*pb.BattleDropReward{},
@@ -96,9 +105,12 @@ func (s *QuestServiceServer) UpdateEventQuestSceneProgress(ctx context.Context, 
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleEventQuestSceneProgress(user, req.QuestSceneId, gametime.NowMillis())
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest update event quest scene progress: %w", err)
+	}
 
 	return &pb.UpdateEventQuestSceneProgressResponse{}, nil
 }

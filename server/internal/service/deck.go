@@ -25,12 +25,15 @@ func (s *DeckServiceServer) UpdateName(ctx context.Context, req *pb.UpdateNameRe
 	log.Printf("[DeckService] UpdateName: deckType=%d deckNumber=%d name=%q", req.DeckType, req.UserDeckNumber, req.Name)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		deckKey := store.DeckKey{DeckType: model.DeckType(req.DeckType), UserDeckNumber: req.UserDeckNumber}
 		deck := user.Decks[deckKey]
 		deck.Name = req.Name
 		user.Decks[deckKey] = deck
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck update name: %w", err)
+	}
 
 	return &pb.UpdateNameResponse{}, nil
 }
@@ -62,7 +65,7 @@ func (s *DeckServiceServer) RefreshDeckPower(ctx context.Context, req *pb.Refres
 	log.Printf("[DeckService] RefreshDeckPower: deckType=%d deckNumber=%d", req.DeckType, req.UserDeckNumber)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if req.DeckPower == nil {
 			log.Printf("[DeckService] RefreshDeckPower: deckPower is nil")
 			return
@@ -101,6 +104,9 @@ func (s *DeckServiceServer) RefreshDeckPower(ctx context.Context, req *pb.Refres
 			user.DeckTypeNotes[dt] = note
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck refresh deck power: %w", err)
+	}
 
 	return &pb.RefreshDeckPowerResponse{}, nil
 }
@@ -109,7 +115,7 @@ func (s *DeckServiceServer) RefreshMultiDeckPower(ctx context.Context, req *pb.R
 	log.Printf("[DeckService] RefreshMultiDeckPower: %d entries", len(req.DeckPowerInfo))
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for _, info := range req.DeckPowerInfo {
 			if info.DeckPower == nil {
 				continue
@@ -148,6 +154,9 @@ func (s *DeckServiceServer) RefreshMultiDeckPower(ctx context.Context, req *pb.R
 			}
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck refresh multi deck power: %w", err)
+	}
 
 	return &pb.RefreshMultiDeckPowerResponse{}, nil
 }
@@ -184,12 +193,15 @@ func (s *DeckServiceServer) ReplaceDeck(ctx context.Context, req *pb.ReplaceDeck
 	}
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if req.Deck == nil {
 			return
 		}
 		store.ApplyDeckReplacement(user, model.DeckType(req.DeckType), req.UserDeckNumber, deckSlotsFromProto(req.Deck), gametime.NowMillis())
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck replace deck: %w", err)
+	}
 
 	return &pb.ReplaceDeckResponse{}, nil
 }
@@ -198,7 +210,7 @@ func (s *DeckServiceServer) ReplaceTripleDeck(ctx context.Context, req *pb.Repla
 	log.Printf("[DeckService] ReplaceTripleDeck: deckType=%d deckNumber=%d", req.DeckType, req.UserDeckNumber)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		nowMillis := gametime.NowMillis()
 		for idx, detail := range []*pb.DeckDetail{req.DeckDetail01, req.DeckDetail02, req.DeckDetail03} {
 			if detail == nil || detail.Deck == nil {
@@ -227,6 +239,9 @@ func (s *DeckServiceServer) ReplaceTripleDeck(ctx context.Context, req *pb.Repla
 		td.LatestVersion = nowMillis
 		user.TripleDecks[key] = td
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck replace triple deck: %w", err)
+	}
 
 	return &pb.ReplaceTripleDeckResponse{}, nil
 }
@@ -242,7 +257,7 @@ func (s *DeckServiceServer) UpdateTripleDeckName(ctx context.Context, req *pb.Up
 	log.Printf("[DeckService] UpdateTripleDeckName: deckType=%d deckNumber=%d name=%q", req.DeckType, req.UserDeckNumber, req.Name)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		key := store.DeckKey{DeckType: model.DeckType(req.DeckType), UserDeckNumber: req.UserDeckNumber}
 		td := user.TripleDecks[key]
 		td.DeckType = model.DeckType(req.DeckType)
@@ -251,6 +266,9 @@ func (s *DeckServiceServer) UpdateTripleDeckName(ctx context.Context, req *pb.Up
 		td.LatestVersion = gametime.NowMillis()
 		user.TripleDecks[key] = td
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck update triple deck name: %w", err)
+	}
 
 	return &pb.UpdateTripleDeckNameResponse{}, nil
 }
@@ -259,7 +277,7 @@ func (s *DeckServiceServer) ReplaceMultiDeck(ctx context.Context, req *pb.Replac
 	log.Printf("[DeckService] ReplaceMultiDeck: %d entries", len(req.DeckDetail))
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		nowMillis := gametime.NowMillis()
 		for idx, detail := range req.DeckDetail {
 			if detail == nil || detail.Deck == nil {
@@ -269,6 +287,9 @@ func (s *DeckServiceServer) ReplaceMultiDeck(ctx context.Context, req *pb.Replac
 			store.ApplyDeckReplacement(user, model.DeckType(detail.DeckType), detail.UserDeckNumber, deckSlotsFromProto(detail.Deck), nowMillis)
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck replace multi deck: %w", err)
+	}
 
 	return &pb.ReplaceMultiDeckResponse{}, nil
 }
@@ -277,9 +298,12 @@ func (s *DeckServiceServer) RemoveDeck(ctx context.Context, req *pb.RemoveDeckRe
 	log.Printf("[DeckService] RemoveDeck: deckType=%d deckNumber=%d", req.DeckType, req.UserDeckNumber)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		store.RemoveDeckData(user, model.DeckType(req.DeckType), req.UserDeckNumber)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck remove deck: %w", err)
+	}
 
 	return &pb.RemoveDeckResponse{}, nil
 }
@@ -290,7 +314,7 @@ func (s *DeckServiceServer) CopyDeck(ctx context.Context, req *pb.CopyDeckReques
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 
 	var resultType int32
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		slots := store.ReadDeckSlots(user, model.DeckType(req.FromDeckType), req.FromUserDeckNumber)
 		if slots == nil {
 			return
@@ -309,6 +333,9 @@ func (s *DeckServiceServer) CopyDeck(ctx context.Context, req *pb.CopyDeckReques
 
 		resultType = 1
 	})
+	if err != nil {
+		return nil, fmt.Errorf("deck copy deck: %w", err)
+	}
 
 	return &pb.CopyDeckResponse{ResultType: resultType}, nil
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -29,7 +30,7 @@ func (s *TutorialServiceServer) SetTutorialProgress(ctx context.Context, req *pb
 	nowMillis := gametime.NowMillis()
 	engine := s.holder.Get().QuestHandler
 	var grants []questflow.RewardGrant
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		existing, exists := user.Tutorials[req.TutorialType]
 		if !exists || req.ProgressPhase >= existing.ProgressPhase {
 			user.Tutorials[req.TutorialType] = store.TutorialProgressState{
@@ -43,6 +44,9 @@ func (s *TutorialServiceServer) SetTutorialProgress(ctx context.Context, req *pb
 			store.EnsureDefaultDeck(user, nowMillis)
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("tutorial set tutorial progress: %w", err)
+	}
 
 	rewards := make([]*pb.TutorialChoiceReward, len(grants))
 	for i, g := range grants {
@@ -60,7 +64,7 @@ func (s *TutorialServiceServer) SetTutorialProgress(ctx context.Context, req *pb
 func (s *TutorialServiceServer) SetTutorialProgressAndReplaceDeck(ctx context.Context, req *pb.SetTutorialProgressAndReplaceDeckRequest) (*pb.SetTutorialProgressAndReplaceDeckResponse, error) {
 	log.Printf("[TutorialService] SetTutorialProgressAndReplaceDeck: type=%d phase=%d deckType=%d deckNumber=%d", req.TutorialType, req.ProgressPhase, req.DeckType, req.UserDeckNumber)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		existing, exists := user.Tutorials[req.TutorialType]
 		if !exists || req.ProgressPhase >= existing.ProgressPhase {
 			user.Tutorials[req.TutorialType] = store.TutorialProgressState{
@@ -72,5 +76,8 @@ func (s *TutorialServiceServer) SetTutorialProgressAndReplaceDeck(ctx context.Co
 			store.ApplyDeckReplacement(user, model.DeckType(req.DeckType), req.UserDeckNumber, deckSlotsFromProto(req.Deck), gametime.NowMillis())
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("tutorial set tutorial progress and replace deck: %w", err)
+	}
 	return &pb.SetTutorialProgressAndReplaceDeckResponse{}, nil
 }

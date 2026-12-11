@@ -1,6 +1,9 @@
 package service
 
 import (
+	"math"
+
+	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
@@ -11,14 +14,24 @@ func applyRecoveryEffect(cat *runtime.Catalogs, user *store.UserState, targetTyp
 	case model.EffectTargetStaminaRecovery:
 		maxMillis := cat.Shop.MaxStaminaMillis[user.Status.Level]
 		millis := store.ResolveRecoveryEffectMillis(valueType, value, maxMillis)
-		store.RecoverStamina(user, millis*count, maxMillis, nowMillis)
+		store.RecoverStamina(user, scaledMillis(millis, count), maxMillis, nowMillis)
 	case model.EffectTargetBattlePointRecovery:
 		rule := cat.GameConfig.BattlePointRule()
 		millis := store.ResolveRecoveryEffectMillis(valueType, value, rule.MaxMillis)
-		store.RecoverBattlePoint(user, millis*count, rule, nowMillis)
+		store.RecoverBattlePoint(user, scaledMillis(millis, count), rule, nowMillis)
 	default:
 		return false
 	}
 
 	return true
+}
+
+// Half the int32 range leaves room for the recovered value to be added to the stored one.
+func scaledMillis(millis, count int32) int32 {
+	scaled, fits := gameutil.MulInt32(millis, count)
+	if !fits {
+		return math.MaxInt32 / 2
+	}
+
+	return scaled
 }

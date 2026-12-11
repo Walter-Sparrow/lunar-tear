@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -33,9 +34,12 @@ func (s *QuestServiceServer) UpdateMainFlowSceneProgress(ctx context.Context, re
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleMainFlowSceneProgress(user, req.QuestSceneId, gametime.NowMillis())
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest update main flow scene progress: %w", err)
+	}
 
 	return &pb.UpdateMainFlowSceneProgressResponse{}, nil
 }
@@ -45,9 +49,12 @@ func (s *QuestServiceServer) UpdateReplayFlowSceneProgress(ctx context.Context, 
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleReplayFlowSceneProgress(user, req.QuestSceneId, gametime.NowMillis())
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest update replay flow scene progress: %w", err)
+	}
 
 	return &pb.UpdateReplayFlowSceneProgressResponse{}, nil
 }
@@ -57,9 +64,12 @@ func (s *QuestServiceServer) UpdateMainQuestSceneProgress(ctx context.Context, r
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleMainQuestSceneProgress(user, req.QuestSceneId)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest update main quest scene progress: %w", err)
+	}
 
 	return &pb.UpdateMainQuestSceneProgressResponse{}, nil
 }
@@ -71,7 +81,7 @@ func (s *QuestServiceServer) StartMainQuest(ctx context.Context, req *pb.StartMa
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if req.IsReplayFlow {
 			engine.HandleQuestStartReplay(user, req.QuestId, req.IsBattleOnly, req.UserDeckNumber, nowMillis)
 		} else {
@@ -80,6 +90,9 @@ func (s *QuestServiceServer) StartMainQuest(ctx context.Context, req *pb.StartMa
 		startAutoOrbit(user, model.QuestTypeMain, 0, req.QuestId, req.MaxAutoOrbitCount, nowMillis)
 		addWalkedDistance(user, req.CageMeasurableValues, nowMillis)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest start main quest: %w", err)
+	}
 
 	drops := engine.BattleDropRewards(req.QuestId)
 	pbDrops := make([]*pb.BattleDropReward, len(drops))
@@ -142,13 +155,16 @@ func (s *QuestServiceServer) FinishMainQuest(ctx context.Context, req *pb.Finish
 	var outcome questflow.FinishOutcome
 	var endedDrops []store.AutoOrbitDropEntry
 	var loopEnded bool
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		outcome = engine.HandleQuestFinish(user, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeMain, 0, req.QuestId, nowMillis, outcome.DropRewards)
 		if req.IsAnnihilated {
 			store.AddPlayHistory(user, model.PlayHistoryTypePartyEliminated, 1, nowMillis)
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest finish main quest: %w", err)
+	}
 
 	autoOrbitReward := emptyAutoOrbitReward()
 	if loopEnded {
@@ -175,10 +191,13 @@ func (s *QuestServiceServer) RestartMainQuest(ctx context.Context, req *pb.Resta
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	var deckNumber int32
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleQuestRestart(user, req.QuestId, gametime.NowMillis())
 		deckNumber = user.Quests[req.QuestId].UserDeckNumber
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest restart main quest: %w", err)
+	}
 
 	drops := engine.BattleDropRewards(req.QuestId)
 	pbDrops := make([]*pb.BattleDropReward, len(drops))
@@ -200,9 +219,12 @@ func (s *QuestServiceServer) FinishAutoOrbit(ctx context.Context, req *emptypb.E
 	log.Printf("[QuestService] FinishAutoOrbit")
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	var drops []store.AutoOrbitDropEntry
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		drops = consumeAutoOrbitRewards(user)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest finish auto orbit: %w", err)
+	}
 	pbDrops := make([]*pb.QuestReward, len(drops))
 	for i, d := range drops {
 		pbDrops[i] = &pb.QuestReward{
@@ -227,16 +249,28 @@ func (s *QuestServiceServer) SkipQuest(ctx context.Context, req *pb.SkipQuestReq
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	var outcome questflow.FinishOutcome
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	var rejected model.NetworkMessageCode
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		rejected = engine.CheckQuestSkip(user, req.QuestId, model.QuestType(req.QuestType), req.QuestChapterId, req.SkipCount, nowMillis)
+		if rejected == 0 && !canUseEffectItems(user, req.UseEffectItem) {
+			rejected = model.NetworkMessageCodeProcessFailed
+		}
+		if rejected != 0 {
+			return
+		}
+
 		for _, item := range req.UseEffectItem {
 			log.Printf("[QuestService] SkipQuest UseEffectItem: consumableItemId=%d count=%d", item.ConsumableItemId, item.Count)
 			user.ConsumableItems[item.ConsumableItemId] -= item.Count
-			if user.ConsumableItems[item.ConsumableItemId] < 0 {
-				user.ConsumableItems[item.ConsumableItemId] = 0
-			}
 		}
 		outcome = engine.HandleQuestSkip(user, req.QuestId, model.QuestType(req.QuestType), req.QuestChapterId, req.UserDeckNumber, req.SkipCount, nowMillis)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest skip quest: %w", err)
+	}
+	if rejected != 0 {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejected)
+	}
 
 	return &pb.SkipQuestResponse{
 		DropReward:               toProtoRewards(outcome.DropRewards),
@@ -244,12 +278,30 @@ func (s *QuestServiceServer) SkipQuest(ctx context.Context, req *pb.SkipQuestReq
 	}, nil
 }
 
+func canUseEffectItems(user *store.UserState, items []*pb.UseEffectItem) bool {
+	needed := map[int32]int32{}
+	for _, item := range items {
+		if item.Count < 0 {
+			return false
+		}
+		needed[item.ConsumableItemId] += item.Count
+	}
+
+	for itemId, count := range needed {
+		if !store.HasPossession(user, model.PossessionTypeConsumableItem, itemId, count) {
+			return false
+		}
+	}
+
+	return true
+}
+
 func (s *QuestServiceServer) SetRoute(ctx context.Context, req *pb.SetRouteRequest) (*pb.SetRouteResponse, error) {
 	log.Printf("[QuestService] SetRoute: mainQuestRouteId=%d", req.MainQuestRouteId)
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.MainQuest.CurrentMainQuestRouteId = req.MainQuestRouteId
 		if seasonId, ok := engine.SeasonIdByRouteId[req.MainQuestRouteId]; ok {
 			user.MainQuest.MainQuestSeasonId = seasonId
@@ -263,6 +315,9 @@ func (s *QuestServiceServer) SetRoute(ctx context.Context, req *pb.SetRouteReque
 			}
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest set route: %w", err)
+	}
 
 	return &pb.SetRouteResponse{}, nil
 }
@@ -279,7 +334,7 @@ func (s *QuestServiceServer) ResetLimitContentQuestProgress(ctx context.Context,
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if _, exists := user.SideStoryQuests[req.QuestId]; exists {
 			user.SideStoryQuests[req.QuestId] = store.SideStoryQuestProgress{
 				HeadSideStoryQuestSceneId: 0,
@@ -296,6 +351,9 @@ func (s *QuestServiceServer) ResetLimitContentQuestProgress(ctx context.Context,
 			}
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest reset limit content quest progress: %w", err)
+	}
 
 	return &pb.ResetLimitContentQuestProgressResponse{}, nil
 }
@@ -304,7 +362,7 @@ func (s *QuestServiceServer) SetAutoSaleSetting(ctx context.Context, req *pb.Set
 	log.Printf("[QuestService] SetAutoSaleSetting: items=%d", len(req.AutoSaleSettingItem))
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.AutoSaleSettings = make(map[int32]store.AutoSaleSettingState, len(req.AutoSaleSettingItem))
 		for itemType, itemValue := range req.AutoSaleSettingItem {
 			user.AutoSaleSettings[itemType] = store.AutoSaleSettingState{
@@ -313,6 +371,9 @@ func (s *QuestServiceServer) SetAutoSaleSetting(ctx context.Context, req *pb.Set
 			}
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest set auto sale setting: %w", err)
+	}
 
 	return &pb.SetAutoSaleSettingResponse{}, nil
 }

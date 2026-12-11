@@ -49,7 +49,7 @@ func (s *BigHuntServiceServer) StartBigHuntQuest(ctx context.Context, req *pb.St
 
 	today := gametime.StartOfDayMillis()
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if ok {
 			engine.HandleBigHuntQuestStart(user, bhQuest.QuestId, req.UserDeckNumber, nowMillis)
 		}
@@ -73,6 +73,9 @@ func (s *BigHuntServiceServer) StartBigHuntQuest(ctx context.Context, req *pb.St
 		st.LatestVersion = nowMillis
 		user.BigHuntStatuses[req.BigHuntBossQuestId] = st
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt start big hunt quest: %w", err)
+	}
 
 	return &pb.StartBigHuntQuestResponse{}, nil
 }
@@ -82,10 +85,13 @@ func (s *BigHuntServiceServer) UpdateBigHuntQuestSceneProgress(ctx context.Conte
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.BigHuntProgress.CurrentQuestSceneId = req.QuestSceneId
 		user.BigHuntProgress.LatestVersion = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt update big hunt quest scene progress: %w", err)
+	}
 
 	return &pb.UpdateBigHuntQuestSceneProgressResponse{}, nil
 }
@@ -108,7 +114,7 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 	var scoreRewards []*pb.BigHuntReward
 	var battleReportWaves []*pb.BigHuntBattleReportWave
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleBigHuntQuestFinish(user, bhQuest.QuestId, req.IsRetired, false, nowMillis)
 
 		if req.IsRetired || user.BigHuntProgress.IsDryRun {
@@ -234,6 +240,9 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 		user.BigHuntBattleBinary = nil
 		user.BigHuntBattleDetail = store.BigHuntBattleDetail{}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt finish big hunt quest: %w", err)
+	}
 
 	if scoreInfo == nil {
 		scoreInfo = &pb.BigHuntScoreInfo{}
@@ -272,7 +281,7 @@ func (s *BigHuntServiceServer) RestartBigHuntQuest(ctx context.Context, req *pb.
 
 	today := gametime.StartOfDayMillis()
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleBigHuntQuestStart(user, bhQuest.QuestId, user.BigHuntDeckNumber, nowMillis)
 
 		user.BigHuntProgress.CurrentQuestSceneId = 0
@@ -290,6 +299,9 @@ func (s *BigHuntServiceServer) RestartBigHuntQuest(ctx context.Context, req *pb.
 		battleBinary = user.BigHuntBattleBinary
 		deckNumber = user.BigHuntDeckNumber
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt restart big hunt quest: %w", err)
+	}
 
 	return &pb.RestartBigHuntQuestResponse{
 		BattleBinary: battleBinary,
@@ -310,19 +322,23 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 	bossQuest, hasBossQuest := catalog.BossQuestById[req.BigHuntBossQuestId]
 	var scoreRewards []*pb.BigHuntReward
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	rejected := false
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		st := user.BigHuntStatuses[req.BigHuntBossQuestId]
 		if st.LatestChallengeDatetime < today {
 			st.DailyChallengeCount = 0
 		}
+
+		if !hasBossQuest || req.SkipCount < 1 || exceedsDailyChallenges(st.DailyChallengeCount, req.SkipCount, bossQuest.DailyChallengeCount) {
+			rejected = true
+			return
+		}
+
 		st.DailyChallengeCount += req.SkipCount
 		st.LatestChallengeDatetime = nowMillis
 		st.LatestVersion = nowMillis
 		user.BigHuntStatuses[req.BigHuntBossQuestId] = st
 
-		if !hasBossQuest || req.SkipCount <= 0 {
-			return
-		}
 		rewardGroupId := catalog.ResolveActiveScoreRewardGroupId(bossQuest.BigHuntScoreRewardGroupScheduleId, nowMillis)
 		if rewardGroupId == 0 {
 			return
@@ -346,6 +362,12 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 			}
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt skip big hunt quest: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
 
 	if scoreRewards == nil {
 		scoreRewards = []*pb.BigHuntReward{}
@@ -380,7 +402,7 @@ func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *p
 		}
 	}
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.BigHuntBattleBinary = req.BattleBinary
 
 		if req.BigHuntBattleDetail != nil {
@@ -419,6 +441,9 @@ func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *p
 
 		user.BigHuntProgress.LatestVersion = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt save big hunt battle info: %w", err)
+	}
 
 	return &pb.SaveBigHuntBattleInfoResponse{}, nil
 }
@@ -531,4 +556,8 @@ func resolveBigHuntWeeklyRewards(catalog *masterdata.BigHuntCatalog, user store.
 		rewards = []*pb.BigHuntReward{}
 	}
 	return rewards
+}
+
+func exceedsDailyChallenges(challenged, requested, dailyLimit int32) bool {
+	return dailyLimit > 0 && int64(challenged)+int64(requested) > int64(dailyLimit)
 }

@@ -40,11 +40,16 @@ func (s *ExploreServiceServer) StartExplore(ctx context.Context, req *pb.StartEx
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		explore := catalog.Explores[req.ExploreId]
 		if req.UseConsumableItemId > 0 && explore.ConsumeItemCount > 0 {
-			cur := user.ConsumableItems[req.UseConsumableItemId]
-			user.ConsumableItems[req.UseConsumableItemId] = cur - explore.ConsumeItemCount
+			if !store.HasPossession(user, model.PossessionTypeConsumableItem, req.UseConsumableItemId, explore.ConsumeItemCount) {
+				rejected = true
+				return
+			}
+
+			user.ConsumableItems[req.UseConsumableItemId] -= explore.ConsumeItemCount
 			log.Printf("[ExploreService] StartExplore: consumed item=%d count=%d remaining=%d", req.UseConsumableItemId, explore.ConsumeItemCount, user.ConsumableItems[req.UseConsumableItemId])
 		}
 
@@ -57,6 +62,9 @@ func (s *ExploreServiceServer) StartExplore(ctx context.Context, req *pb.StartEx
 	})
 	if err != nil {
 		return nil, fmt.Errorf("start explore: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.StartExploreResponse{}, nil
@@ -78,7 +86,13 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
 
 	rewardCount := int32(exploreRewardBaseCount) * explore.RewardLotteryCount
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		if user.Explore.PlayingExploreId != req.ExploreId {
+			rejected = true
+			return
+		}
+
 		existing, exists := user.ExploreScores[req.ExploreId]
 		if !exists || req.Score > existing.MaxScore {
 			user.ExploreScores[req.ExploreId] = store.ExploreScoreState{
@@ -113,6 +127,9 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
 	})
 	if err != nil {
 		return nil, fmt.Errorf("finish explore: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	rewards := []*pb.ExploreReward{

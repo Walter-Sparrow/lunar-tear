@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -41,14 +42,15 @@ func (s *LabyrinthServiceServer) ReceiveStageAccumulationReward(ctx context.Cont
 		StageOrder:          req.StageOrder,
 	}
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		rec := user.LabyrinthStages[key]
 		old := rec.AccumulationRewardReceivedQuestMissionCount
 
-		items, highest := laby.CollectAccumulationRewards(req.EventQuestChapterId, req.StageOrder, old, req.QuestMissionClearCount)
+		target := min(req.QuestMissionClearCount, clearedMissionCount(user, laby.StageQuestIds(req.EventQuestChapterId, req.StageOrder)))
+		items, highest := laby.CollectAccumulationRewards(req.EventQuestChapterId, req.StageOrder, old, target)
 		if highest <= old {
 			log.Printf("[LabyrinthService] ReceiveStageAccumulationReward: nothing to grant for chapter=%d stage=%d (claimed=%d, target=%d)",
-				req.EventQuestChapterId, req.StageOrder, old, req.QuestMissionClearCount)
+				req.EventQuestChapterId, req.StageOrder, old, target)
 			return
 		}
 
@@ -65,8 +67,27 @@ func (s *LabyrinthServiceServer) ReceiveStageAccumulationReward(ctx context.Cont
 		log.Printf("[LabyrinthService] ReceiveStageAccumulationReward: chapter=%d stage=%d granted %d item(s), claimed %d -> %d",
 			req.EventQuestChapterId, req.StageOrder, len(items), old, highest)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("labyrinth receive stage accumulation reward: %w", err)
+	}
 
 	return &pb.ReceiveStageAccumulationRewardResponse{}, nil
+}
+
+func clearedMissionCount(user *store.UserState, questIds []int32) int32 {
+	inScope := make(map[int32]bool, len(questIds))
+	for _, questId := range questIds {
+		inScope[questId] = true
+	}
+
+	var cleared int32
+	for key, mission := range user.QuestMissions {
+		if mission.IsClear && inScope[key.QuestId] {
+			cleared++
+		}
+	}
+
+	return cleared
 }
 
 func (s *LabyrinthServiceServer) ReceiveStageClearReward(ctx context.Context, req *pb.ReceiveStageClearRewardRequest) (*pb.ReceiveStageClearRewardResponse, error) {
@@ -85,7 +106,7 @@ func (s *LabyrinthServiceServer) ReceiveStageClearReward(ctx context.Context, re
 		StageOrder:          req.StageOrder,
 	}
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		rec := user.LabyrinthStages[key]
 		if rec.IsReceivedStageClearReward {
 			log.Printf("[LabyrinthService] ReceiveStageClearReward: already claimed chapter=%d stage=%d",
@@ -107,6 +128,9 @@ func (s *LabyrinthServiceServer) ReceiveStageClearReward(ctx context.Context, re
 		log.Printf("[LabyrinthService] ReceiveStageClearReward: chapter=%d stage=%d granted %d item(s)",
 			req.EventQuestChapterId, req.StageOrder, len(items))
 	})
+	if err != nil {
+		return nil, fmt.Errorf("labyrinth receive stage clear reward: %w", err)
+	}
 
 	return &pb.ReceiveStageClearRewardResponse{}, nil
 }

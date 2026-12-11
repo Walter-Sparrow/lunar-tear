@@ -119,12 +119,15 @@ func (s *UserServiceServer) GameStart(ctx context.Context, _ *emptypb.Empty) (*p
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	cat := s.holder.Get()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.GameStartDatetime = gametime.NowMillis()
 		cat.QuestHandler.Granter.SyncWeaponStories(user, user.GameStartDatetime)
 		resetGuerrillaDailyCount(user, user.GameStartDatetime)
 		restockShopItems(cat.Shop, user, user.GameStartDatetime)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("user game start: %w", err)
+	}
 
 	return &pb.GameStartResponse{}, nil
 }
@@ -148,33 +151,42 @@ func (s *UserServiceServer) TransferUser(ctx context.Context, req *pb.TransferUs
 func (s *UserServiceServer) SetUserName(ctx context.Context, req *pb.SetUserNameRequest) (*pb.SetUserNameResponse, error) {
 	log.Printf("[UserService] SetUserName: %s", req.Name)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		nowMillis := gametime.NowMillis()
 		user.Profile.Name = req.Name
 		user.Profile.NameUpdateDatetime = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("user set user name: %w", err)
+	}
 	return &pb.SetUserNameResponse{}, nil
 }
 
 func (s *UserServiceServer) SetUserMessage(ctx context.Context, req *pb.SetUserMessageRequest) (*pb.SetUserMessageResponse, error) {
 	log.Printf("[UserService] SetUserMessage: %s", req.Message)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		nowMillis := gametime.NowMillis()
 		user.Profile.Message = req.Message
 		user.Profile.MessageUpdateDatetime = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("user set user message: %w", err)
+	}
 	return &pb.SetUserMessageResponse{}, nil
 }
 
 func (s *UserServiceServer) SetUserFavoriteCostumeId(ctx context.Context, req *pb.SetUserFavoriteCostumeIdRequest) (*pb.SetUserFavoriteCostumeIdResponse, error) {
 	log.Printf("[UserService] SetUserFavoriteCostumeId: %d", req.FavoriteCostumeId)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		nowMillis := gametime.NowMillis()
 		user.Profile.FavoriteCostumeId = req.FavoriteCostumeId
 		user.Profile.FavoriteCostumeIdUpdateDatetime = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("user set user favorite costume id: %w", err)
+	}
 	return &pb.SetUserFavoriteCostumeIdResponse{}, nil
 }
 
@@ -270,10 +282,13 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
 func (s *UserServiceServer) SetBirthYearMonth(ctx context.Context, req *pb.SetBirthYearMonthRequest) (*pb.SetBirthYearMonthResponse, error) {
 	log.Printf("[UserService] SetBirthYearMonth: %d/%d", req.BirthYear, req.BirthMonth)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	_, _ = s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.BirthYear = req.BirthYear
 		user.BirthMonth = req.BirthMonth
 	})
+	if err != nil {
+		return nil, fmt.Errorf("user set birth year month: %w", err)
+	}
 	return &pb.SetBirthYearMonthResponse{}, nil
 }
 
@@ -298,9 +313,12 @@ func (s *UserServiceServer) GetChargeMoney(ctx context.Context, _ *emptypb.Empty
 func (s *UserServiceServer) SetUserSetting(ctx context.Context, req *pb.SetUserSettingRequest) (*pb.SetUserSettingResponse, error) {
 	log.Printf("[UserService] SetUserSetting: isNotifyPurchaseAlert=%v", req.IsNotifyPurchaseAlert)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.Setting.IsNotifyPurchaseAlert = req.IsNotifyPurchaseAlert
 	})
+	if err != nil {
+		return nil, fmt.Errorf("user set user setting: %w", err)
+	}
 	return &pb.SetUserSettingResponse{}, nil
 }
 

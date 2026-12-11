@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -29,7 +30,7 @@ func (s *GimmickServiceServer) UpdateSequence(ctx context.Context, req *pb.Updat
 	log.Printf("[GimmickService] UpdateSequence: scheduleId=%d sequenceId=%d",
 		req.GimmickSequenceScheduleId, req.GimmickSequenceId)
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		key := store.GimmickSequenceKey{
 			GimmickSequenceScheduleId: req.GimmickSequenceScheduleId,
 			GimmickSequenceId:         req.GimmickSequenceId,
@@ -38,6 +39,9 @@ func (s *GimmickServiceServer) UpdateSequence(ctx context.Context, req *pb.Updat
 		sequence.Key = key
 		user.Gimmick.Sequences[key] = sequence
 	})
+	if err != nil {
+		return nil, fmt.Errorf("gimmick update sequence: %w", err)
+	}
 	return &pb.UpdateSequenceResponse{}, nil
 }
 
@@ -49,14 +53,14 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 
 	var ornamentRewards []*pb.GimmickReward
 	var sequenceCleared bool
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		nowMillis := gametime.NowMillis()
 		progressKey := store.GimmickKey{
 			GimmickSequenceScheduleId: req.GimmickSequenceScheduleId,
 			GimmickSequenceId:         req.GimmickSequenceId,
 			GimmickId:                 req.GimmickId,
 		}
-		progress := user.Gimmick.Progress[progressKey]
+		progress, progressSeen := user.Gimmick.Progress[progressKey]
 		progress.Key = progressKey
 		progress.StartDatetime = nowMillis
 
@@ -66,7 +70,7 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 			GimmickId:                 req.GimmickId,
 			GimmickOrnamentIndex:      req.GimmickOrnamentIndex,
 		}
-		ornament := user.Gimmick.OrnamentProgress[ornamentKey]
+		ornament, ornamentSeen := user.Gimmick.OrnamentProgress[ornamentKey]
 		ornament.Key = ornamentKey
 		ornament.ProgressValueBit = req.ProgressValueBit
 		ornament.BaseDatetime = nowMillis
@@ -81,8 +85,8 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 		//   * CageMemory (type 10, "Lost Archives")        — resolve an ImportantItem
 		//     (type 4) from the gimmick's monitor texture and grant it. IsGimmickCleared
 		//     stays false (matches original userdata; only ornament progress flips).
-		//   * CageTreasureHunt / CageIntervalDropItem*     — stub per-tap material so
-		//     the client's reward popup fires; real reward source still unmapped.
+		//   * CageTreasureHunt / CageIntervalDropItem*     — stub material on a gimmick's
+		//     first progress so the client's reward popup fires; real reward source still unmapped.
 		switch cat.Gimmick.GimmickType(req.GimmickId) {
 		case model.GimmickTypeReport:
 			progress.IsGimmickCleared = true
@@ -95,12 +99,14 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 					req.GimmickId, req.GimmickOrnamentIndex)
 				break
 			}
-			cat.QuestHandler.Granter.GrantFull(user, model.PossessionType(r.PossessionType), r.PossessionId, r.Count, nowMillis)
-			ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
-				PossessionType: r.PossessionType,
-				PossessionId:   r.PossessionId,
-				Count:          r.Count,
-			})
+			if !ornamentSeen {
+				cat.QuestHandler.Granter.GrantFull(user, model.PossessionType(r.PossessionType), r.PossessionId, r.Count, nowMillis)
+				ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
+					PossessionType: r.PossessionType,
+					PossessionId:   r.PossessionId,
+					Count:          r.Count,
+				})
+			}
 			progress.IsGimmickCleared = true
 			sequenceCleared = markSequenceClearedOnce(user, cat, req.GimmickSequenceScheduleId, req.GimmickSequenceId, nowMillis)
 
@@ -129,11 +135,14 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 			//   * type 2 — "Lost Items" in the cage
 			//   * type 8 — Lost Items (map variant)
 			// Stub: grant 1 of Material 100004 (the most-common reward across
-			// m_cage_ornament_reward — 15 occurrences — likely a low-tier shard) per
-			// tap so the client's reward-popup path fires and the player accumulates
+			// m_cage_ornament_reward — 15 occurrences — likely a low-tier shard) once
+			// per gimmick so the client's reward-popup path fires and the player accumulates
 			// something. Replace once a real per-gimmick mapping surfaces.
 			const stubMaterialId = int32(100004)
 			const stubMaterialCount = int32(1)
+			if progressSeen {
+				break
+			}
 			cat.QuestHandler.Granter.GrantFull(user, model.PossessionTypeMaterial, stubMaterialId, stubMaterialCount, nowMillis)
 			ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
 				PossessionType: int32(model.PossessionTypeMaterial),
@@ -143,6 +152,9 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 		}
 		user.Gimmick.Progress[progressKey] = progress
 	})
+	if err != nil {
+		return nil, fmt.Errorf("gimmick update gimmick progress: %w", err)
+	}
 
 	var clearReward []*pb.GimmickReward
 	if sequenceCleared {
@@ -185,7 +197,7 @@ func (s *GimmickServiceServer) InitSequenceSchedule(ctx context.Context, _ *empt
 	log.Printf("[GimmickService] InitSequenceSchedule")
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	now := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		eligible := s.holder.Get().Gimmick.ActiveScheduleKeys(*user, now)
 		eligibleSet := make(map[store.GimmickSequenceKey]struct{}, len(eligible))
 		for _, key := range eligible {
@@ -218,13 +230,16 @@ func (s *GimmickServiceServer) InitSequenceSchedule(ctx context.Context, _ *empt
 				pruned, added, len(user.Gimmick.Sequences), len(eligible), masterdata.MaxUserGimmickRows)
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("gimmick init sequence schedule: %w", err)
+	}
 	return &pb.InitSequenceScheduleResponse{}, nil
 }
 
 func (s *GimmickServiceServer) Unlock(ctx context.Context, req *pb.UnlockRequest) (*pb.UnlockResponse, error) {
 	log.Printf("[GimmickService] Unlock: gimmickKeys=%d", len(req.GimmickKey))
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for _, item := range req.GimmickKey {
 			key := store.GimmickKey{
 				GimmickSequenceScheduleId: item.GimmickSequenceScheduleId,
@@ -237,5 +252,8 @@ func (s *GimmickServiceServer) Unlock(ctx context.Context, req *pb.UnlockRequest
 			user.Gimmick.Unlocks[key] = unlock
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("gimmick unlock: %w", err)
+	}
 	return &pb.UnlockResponse{}, nil
 }

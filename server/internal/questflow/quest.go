@@ -3,6 +3,7 @@ package questflow
 import (
 	"fmt"
 	"log"
+	"math"
 
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gametime"
@@ -341,6 +342,44 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 	return outcome
 }
 
+func (h *QuestHandler) CheckQuestSkip(user *store.UserState, questId int32, questType model.QuestType, chapterId, skipCount int32, nowMillis int64) model.NetworkMessageCode {
+	questDef, ok := h.QuestById[questId]
+	if !ok || !questDef.IsUsableSkipTicket {
+		return model.NetworkMessageCodeProcessFailed
+	}
+
+	if skipCount < 1 || skipCount > h.Config.QuestSkipMaxCountAtOnce {
+		return model.NetworkMessageCodeProcessFailed
+	}
+
+	questState := user.Quests[questId]
+	if questState.ClearCount < 1 && questState.QuestStateType != model.UserQuestStateTypeCleared {
+		return model.NetworkMessageCodeProcessFailed
+	}
+
+	if !store.HasPossession(user, model.PossessionTypeConsumableItem, h.Config.ConsumableItemIdForQuestSkipTicket, skipCount) {
+		return model.NetworkMessageCodeProcessFailed
+	}
+
+	if questDef.DailyClearableCount != 0 {
+		clearedToday := questState.DailyClearCount
+		if questState.LastClearDatetime < gametime.StartOfDayMillisAt(nowMillis) {
+			clearedToday = 0
+		}
+		if clearedToday+skipCount > questDef.DailyClearableCount {
+			return model.NetworkMessageCodeProcessFailed
+		}
+	}
+
+	target := h.targetForQuestType(questType, chapterId, questId)
+	totalStamina := int64(h.staminaWithCampaign(user, questDef.Stamina, target, nowMillis)) * int64(skipCount)
+	if totalStamina > math.MaxInt32 || !store.HasStamina(user, int32(totalStamina), h.MaxStaminaByLevel[user.Status.Level]*1000, nowMillis) {
+		return model.NetworkMessageCodeNotEnoughStamina
+	}
+
+	return 0
+}
+
 func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId int32, questType model.QuestType, chapterId, userDeckNumber, skipCount int32, nowMillis int64) FinishOutcome {
 	questDef, ok := h.QuestById[questId]
 	if !ok {
@@ -354,9 +393,6 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId int32, que
 
 	skipTicketId := h.Config.ConsumableItemIdForQuestSkipTicket
 	user.ConsumableItems[skipTicketId] -= skipCount
-	if user.ConsumableItems[skipTicketId] < 0 {
-		user.ConsumableItems[skipTicketId] = 0
-	}
 	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
 	gold := h.clearGoldWithCampaign(user, questDef.Gold, target, nowMillis)
 	var allDrops []RewardGrant

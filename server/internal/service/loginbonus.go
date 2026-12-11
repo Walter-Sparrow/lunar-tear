@@ -55,7 +55,7 @@ func (s *LoginBonusServiceServer) ReceiveStamp(ctx context.Context, req *emptypb
 		user.LoginBonus.CurrentStampNumber, nextStamp,
 		reward.PossessionType, reward.PossessionId, reward.Count)
 
-	s.users.UpdateUser(userId, func(u *store.UserState) {
+	_, err = s.users.UpdateUser(userId, func(u *store.UserState) {
 		now := gametime.NowMillis()
 		addGift(u, reward.PossessionType, reward.PossessionId, reward.Count, model.GiftTextIdLoginBonus, now)
 
@@ -64,6 +64,9 @@ func (s *LoginBonusServiceServer) ReceiveStamp(ctx context.Context, req *emptypb
 		u.LoginBonus.LatestRewardReceiveDatetime = now
 		u.LoginBonus.LatestVersion = now
 	})
+	if err != nil {
+		return nil, fmt.Errorf("login bonus receive stamp: %w", err)
+	}
 
 	return &pb.ReceiveStampResponse{}, nil
 }
