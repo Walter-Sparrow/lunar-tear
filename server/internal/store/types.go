@@ -61,6 +61,7 @@ type UserState struct {
 	BigHuntBattleBinary      []byte
 	BigHuntBattleDetail      BigHuntBattleDetail
 	BigHuntDeckNumber        int32
+	LatestBigHuntRun         BigHuntRun
 
 	Battle        BattleState
 	Gifts         GiftState
@@ -113,8 +114,9 @@ type UserState struct {
 	ShopReplaceable          UserShopReplaceableState
 	ShopReplaceableLineup    map[int32]UserShopReplaceableLineupState
 
-	Explore       ExploreState
-	ExploreScores map[int32]ExploreScoreState
+	Explore          ExploreState
+	ExploreScores    map[int32]ExploreScoreState
+	LatestExploreRun ExploreRun
 
 	CharacterBoards         map[int32]CharacterBoardState
 	CharacterBoardAbilities map[CharacterBoardAbilityKey]CharacterBoardAbilityState
@@ -360,6 +362,12 @@ type ExploreScoreState struct {
 	MaxScore               int32
 	MaxScoreUpdateDatetime int64
 	LatestVersion          int64
+}
+
+type ExploreRun struct {
+	ExploreId      int32
+	Score          int32
+	FinishDatetime int64
 }
 
 type GuerrillaFreeOpenState struct {
@@ -690,6 +698,13 @@ type BigHuntProgress struct {
 	CurrentQuestSceneId       int32
 	IsDryRun                  bool
 	LatestVersion             int64
+}
+
+type BigHuntRun struct {
+	BigHuntBossId  int32
+	Score          int64
+	KnockDownCount int32
+	FinishDatetime int64
 }
 
 type BigHuntMaxScore struct {

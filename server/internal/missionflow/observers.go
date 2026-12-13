@@ -1,5 +1,11 @@
 package missionflow
 
+import (
+	"math"
+
+	"lunar-tear/server/internal/store"
+)
+
 func observeRaisedCostumeLevel(v *updateView, t *target) (int32, bool) {
 	return highestObserved(v.raisedCostumeLevels(), t)
 }
@@ -60,4 +66,43 @@ func (v *updateView) raisedWeaponLevels() map[int32]int32 {
 	}
 
 	return v.raisedWeapons
+}
+
+func observeExploreRunScore(v *updateView, t *target) (int32, bool) {
+	run := v.user.LatestExploreRun
+	if run.FinishDatetime == v.before.LatestExploreRun.FinishDatetime || !v.cat.exploreInGroupOf(run.ExploreId, t) {
+		return 0, false
+	}
+
+	return run.Score, true
+}
+
+func observeBigHuntRunScore(v *updateView, t *target) (int32, bool) {
+	run, finished := v.finishedBigHuntRun()
+	if !finished || !t.contains(run.BigHuntBossId) {
+		return 0, false
+	}
+
+	return int32(min(run.Score, math.MaxInt32)), true
+}
+
+func (v *updateView) finishedBigHuntRun() (store.BigHuntRun, bool) {
+	run := v.user.LatestBigHuntRun
+
+	return run, run.FinishDatetime != v.before.LatestBigHuntRun.FinishDatetime
+}
+
+func (c *Catalog) exploreInGroupOf(exploreId int32, t *target) bool {
+	group, known := c.exploreGroups[exploreId]
+	if !known {
+		return false
+	}
+
+	for _, id := range t.Ids {
+		if c.exploreGroups[id] == group {
+			return true
+		}
+	}
+
+	return false
 }

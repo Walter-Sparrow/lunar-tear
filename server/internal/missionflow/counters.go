@@ -199,6 +199,15 @@ func countBigHuntPlays(v *updateView, _ *target) int32 {
 	return total
 }
 
+func countBigHuntKnockDowns(v *updateView, _ *target) int32 {
+	run, finished := v.finishedBigHuntRun()
+	if !finished {
+		return 0
+	}
+
+	return run.KnockDownCount
+}
+
 func countEnhanceRequests(historyType model.PlayHistoryType) func(*updateView, *target) int32 {
 	return func(v *updateView, _ *target) int32 {
 		if playHistoryRise(v, historyType) > 0 {

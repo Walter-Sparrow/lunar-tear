@@ -110,6 +110,12 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
 			LatestVersion:      nowMillis,
 		}
 
+		user.LatestExploreRun = store.ExploreRun{
+			ExploreId:      req.ExploreId,
+			Score:          req.Score,
+			FinishDatetime: nowMillis,
+		}
+
 		switch catalog.GroupByExplore[req.ExploreId] {
 		case model.ExploreGroupShooting:
 			store.AddPlayHistory(user, model.PlayHistoryTypeShootingGames, 1, nowMillis)

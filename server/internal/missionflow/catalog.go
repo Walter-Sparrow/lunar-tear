@@ -46,11 +46,12 @@ type Catalog struct {
 	boardGroupIds map[int32]int32
 	panelMasks    map[int32][4]uint32
 	questStamina  map[int32]int32
+	exploreGroups map[int32]model.ExploreGroup
 	goldItemId    int32
 	shopStock     map[int32]masterdata.ShopLimitedStock
 }
 
-func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, gachaEntries []store.GachaCatalogEntry, goldItemId int32) (*Catalog, error) {
+func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, explore *masterdata.ExploreCatalog, gachaEntries []store.GachaCatalogEntry, goldItemId int32) (*Catalog, error) {
 	missions, err := utils.ReadTable[masterdata.EntityMMission]("m_mission")
 	if err != nil {
 		return nil, fmt.Errorf("load mission table: %w", err)
@@ -108,6 +109,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		boardGroupIds: make(map[int32]int32, len(boards.BoardById)),
 		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
 		questStamina:  make(map[int32]int32, len(quests.QuestById)),
+		exploreGroups: explore.GroupByExplore,
 		goldItemId:    goldItemId,
 		shopStock:     make(map[int32]masterdata.ShopLimitedStock, len(shop.Items)),
 	}

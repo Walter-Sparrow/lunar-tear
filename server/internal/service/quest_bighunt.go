@@ -167,6 +167,13 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 
 		recordBigHuntWeekly(user, boss.AttributeType, max(oldSchedMax, userScore), nowMillis)
 
+		user.LatestBigHuntRun = store.BigHuntRun{
+			BigHuntBossId:  bossQuest.BigHuntBossId,
+			Score:          userScore,
+			KnockDownCount: detail.BossKnockDownCount,
+			FinishDatetime: nowMillis,
+		}
+
 		assetGradeIconId := catalog.ResolveGradeIconId(bossQuest.BigHuntBossId, userScore)
 
 		scoreInfo = &pb.BigHuntScoreInfo{

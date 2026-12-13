@@ -61,6 +61,8 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeReportCount:                       {obtain: fromState(readReportCount), mode: applySet},
 	model.MissionClearConditionTypeCharacterRebirthCount:             {obtain: fromState(readRebirthCount), mode: applySet, takesTarget: true, needsTarget: true},
 	model.MissionClearConditionTypeSetFavoriteCharacter:              {obtain: fromState(readFavoriteCostumeSet), mode: applySet},
+	model.MissionClearConditionTypeExploreHighScore:                  {obtain: observeExploreRunScore, mode: applySet, domain: model.MissionTargetDomainExplore, takesTarget: true, needsTarget: true},
+	model.MissionClearConditionTypeBigHuntHighScore:                  {obtain: observeBigHuntRunScore, mode: applySet, domain: model.MissionTargetDomainBigHuntBoss, takesTarget: true},
 
 	model.MissionClearConditionTypeQuestClearByCount:                {obtain: counted(countQuestClears), mode: applyAdd, domain: model.MissionTargetDomainQuest, takesTarget: true},
 	model.MissionClearConditionTypeConsumeStaminaAmount:             {obtain: counted(countQuestStamina), mode: applyAdd},
@@ -85,6 +87,7 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeTowerWalkedDistance:              {obtain: counted(countWalkedDistance), mode: applyAdd},
 	model.MissionClearConditionTypeUserLoginByCountFromUnlock:       {obtain: counted(countLoginRises), mode: applyAdd},
 	model.MissionClearConditionTypeCheerFriendByCount:               {obtain: counted(countCheersSent), mode: applyAdd},
+	model.MissionClearConditionTypeBigHuntBossKnockDown:             {obtain: counted(countBigHuntKnockDowns), mode: applyAdd},
 
 	model.MissionClearConditionTypeMissionClearForAllDailyBySubCategoryId: {obtainFor: observeDailiesCleared, mode: applySet},
 

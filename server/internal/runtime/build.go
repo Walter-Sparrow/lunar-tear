@@ -194,7 +194,7 @@ func buildCatalogs() (*Catalogs, error) {
 		return nil, fmt.Errorf("load deck power catalog: %w", err)
 	}
 
-	missionCatalog, err := missionflow.Load(characterBoardCatalog, questCatalog, shopCatalog, gachaEntries, gameConfig.ConsumableItemIdForGold)
+	missionCatalog, err := missionflow.Load(characterBoardCatalog, questCatalog, shopCatalog, exploreCatalog, gachaEntries, gameConfig.ConsumableItemIdForGold)
 	if err != nil {
 		return nil, fmt.Errorf("load mission catalog: %w", err)
 	}

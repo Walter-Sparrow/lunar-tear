@@ -182,13 +182,16 @@ func load1to1(l *userLoader, u *store.UserState) {
 	var isDryRun int
 	l.one("user_big_hunt_state", `SELECT current_big_hunt_boss_quest_id, current_big_hunt_quest_id, current_quest_scene_id,
 		is_dry_run, latest_version, deck_type, user_triple_deck_number, boss_knock_down_count,
-		max_combo_count, total_damage, deck_number, battle_binary
+		max_combo_count, total_damage, deck_number, battle_binary,
+		latest_run_boss_id, latest_run_score, latest_run_knock_down_count, latest_run_finish_datetime
 		FROM user_big_hunt_state WHERE user_id=?`,
 		&u.BigHuntProgress.CurrentBigHuntBossQuestId, &u.BigHuntProgress.CurrentBigHuntQuestId,
 		&u.BigHuntProgress.CurrentQuestSceneId, &isDryRun, &u.BigHuntProgress.LatestVersion,
 		&u.BigHuntBattleDetail.DeckType, &u.BigHuntBattleDetail.UserTripleDeckNumber,
 		&u.BigHuntBattleDetail.BossKnockDownCount, &u.BigHuntBattleDetail.MaxComboCount,
-		&u.BigHuntBattleDetail.TotalDamage, &u.BigHuntDeckNumber, &u.BigHuntBattleBinary)
+		&u.BigHuntBattleDetail.TotalDamage, &u.BigHuntDeckNumber, &u.BigHuntBattleBinary,
+		&u.LatestBigHuntRun.BigHuntBossId, &u.LatestBigHuntRun.Score, &u.LatestBigHuntRun.KnockDownCount,
+		&u.LatestBigHuntRun.FinishDatetime)
 	u.BigHuntProgress.IsDryRun = isDryRun != 0
 
 	l.rows("user_big_hunt_costume_battle_infos", `SELECT wave_index, costume_id, total_damage, hit_count, is_alive, random_display_value_type, random_display_value
@@ -249,9 +252,11 @@ func load1to1(l *userLoader, u *store.UserState) {
 		&u.PvpDefenseDeck.UserDeckNumber, &u.PvpDefenseDeck.LatestVersion)
 
 	var isTicket int
-	l.one("user_explore", `SELECT is_use_explore_ticket, playing_explore_id, latest_play_datetime, latest_version
+	l.one("user_explore", `SELECT is_use_explore_ticket, playing_explore_id, latest_play_datetime, latest_version,
+		latest_run_explore_id, latest_run_score, latest_run_finish_datetime
 		FROM user_explore WHERE user_id=?`,
-		&isTicket, &u.Explore.PlayingExploreId, &u.Explore.LatestPlayDatetime, &u.Explore.LatestVersion)
+		&isTicket, &u.Explore.PlayingExploreId, &u.Explore.LatestPlayDatetime, &u.Explore.LatestVersion,
+		&u.LatestExploreRun.ExploreId, &u.LatestExploreRun.Score, &u.LatestExploreRun.FinishDatetime)
 	u.Explore.IsUseExploreTicket = isTicket != 0
 
 	l.oneOptional("user_beginner_campaign", `SELECT beginner_campaign_id, campaign_register_datetime, latest_version
