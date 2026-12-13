@@ -95,6 +95,10 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(sortedMissionRecords(user)...)
 		return s
 	})
+	register("IUserMissionPassPoint", func(user store.UserState) string {
+		s, _ := utils.EncodeJSONMaps(sortedMissionPassPointRecords(user)...)
+		return s
+	})
 	register("IUserNaviCutIn", func(user store.UserState) string {
 		s, _ := utils.EncodeJSONMaps(sortedNaviCutInRecords(user)...)
 		return s
@@ -230,6 +234,29 @@ func sortedMissionRecords(user store.UserState) []map[string]any {
 			"latestVersion":             row.LatestVersion,
 		})
 	}
+	return records
+}
+
+func sortedMissionPassPointRecords(user store.UserState) []map[string]any {
+	ids := make([]int, 0, len(user.MissionPassPoints))
+	for id := range user.MissionPassPoints {
+		ids = append(ids, int(id))
+	}
+	sort.Ints(ids)
+
+	records := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		row := user.MissionPassPoints[int32(id)]
+		records = append(records, map[string]any{
+			"userId":                       user.UserId,
+			"missionPassId":                row.MissionPassId,
+			"point":                        row.Point,
+			"premiumRewardReceivedLevel":   row.PremiumRewardReceivedLevel,
+			"noPremiumRewardReceivedLevel": row.NoPremiumRewardReceivedLevel,
+			"latestVersion":                row.LatestVersion,
+		})
+	}
+
 	return records
 }
 

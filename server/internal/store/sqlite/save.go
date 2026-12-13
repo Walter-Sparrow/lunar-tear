@@ -253,6 +253,12 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 			return err
 		}
 	}
+	for _, v := range u.MissionPassPoints {
+		if err := exec(`INSERT INTO user_mission_pass_points (user_id, mission_pass_id, point, premium_reward_received_level, no_premium_reward_received_level, latest_version) VALUES (?,?,?,?,?,?)`,
+			uid, v.MissionPassId, v.Point, v.PremiumRewardReceivedLevel, v.NoPremiumRewardReceivedLevel, v.LatestVersion); err != nil {
+			return err
+		}
+	}
 	for _, v := range u.Tutorials {
 		if err := exec(`INSERT INTO user_tutorials (user_id, tutorial_type, progress_phase, choice_id, latest_version) VALUES (?,?,?,?,?)`,
 			uid, v.TutorialType, v.ProgressPhase, v.ChoiceId, v.LatestVersion); err != nil {
@@ -929,6 +935,12 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 		func(v store.UserMissionState) []any {
 			return []any{v.MissionId, v.StartDatetime, v.ProgressValue, v.MissionProgressStatusType, v.ClearDatetime, v.LatestVersion}
 		}, "mission_id, start_datetime, progress_value, mission_progress_status_type, clear_datetime, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.MissionPassPoints, after.MissionPassPoints, "user_mission_pass_points", "mission_pass_id",
+		func(v store.UserMissionPassPointState) []any {
+			return []any{v.MissionPassId, v.Point, v.PremiumRewardReceivedLevel, v.NoPremiumRewardReceivedLevel, v.LatestVersion}
+		}, "mission_pass_id, point, premium_reward_received_level, no_premium_reward_received_level, latest_version"); err != nil {
 		return err
 	}
 	if err := diffMapInt32(tx, uid, before.Tutorials, after.Tutorials, "user_tutorials", "tutorial_type",

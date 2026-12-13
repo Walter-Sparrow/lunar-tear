@@ -129,8 +129,28 @@ func (s *RewardServiceServer) ReceiveLabyrinthSeasonReward(ctx context.Context, 
 }
 
 func (s *RewardServiceServer) ReceiveMissionPassRemainingReward(ctx context.Context, _ *emptypb.Empty) (*pb.ReceiveMissionPassRemainingRewardResponse, error) {
-	log.Printf("[RewardService] ReceiveMissionPassRemainingReward (stub)")
+	log.Printf("[RewardService] ReceiveMissionPassRemainingReward")
+
+	cat := s.holder.Get()
+	userId := CurrentUserId(ctx, s.users, s.sessions)
+	nowMillis := gametime.NowMillis()
+
+	var receivedPassId int32
+
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		rewards, passId := cat.Mission.ReceiveEndedPassRewards(user, nowMillis)
+		for _, reward := range rewards {
+			grantMissionReward(cat, user, reward, nowMillis)
+		}
+
+		receivedPassId = passId
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reward receive mission pass remaining reward: %w", err)
+	}
+
 	return &pb.ReceiveMissionPassRemainingRewardResponse{
-		DiffUserData: map[string]*pb.DiffData{},
+		RewardReceivedMissionPassId: receivedPassId,
+		DiffUserData:                map[string]*pb.DiffData{},
 	}, nil
 }

@@ -128,6 +128,9 @@ func ChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualStruct(before.Missions, after.Missions) {
 		add("IUserMission")
 	}
+	if !mapsEqualStruct(before.MissionPassPoints, after.MissionPassPoints) {
+		add("IUserMissionPassPoint")
+	}
 	if !mapsEqualStruct(before.Characters, after.Characters) {
 		add("IUserCharacter")
 	}
@@ -429,6 +432,8 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "questId", "questMissionId"}
 	case "IUserMission":
 		return []string{"userId", "missionId"}
+	case "IUserMissionPassPoint":
+		return []string{"userId", "missionPassId"}
 	case "IUserWeaponStory":
 		return []string{"userId", "weaponId"}
 	case "IUserWeaponNote":

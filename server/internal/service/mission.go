@@ -35,9 +35,9 @@ func (s *MissionServiceServer) ReceiveMissionRewardsById(ctx context.Context, re
 	resp := &pb.ReceiveMissionRewardsResponse{}
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		for _, claim := range cat.Mission.PlanClaims(user, req.MissionId) {
+		for _, claim := range cat.Mission.PlanClaims(user, req.MissionId, now) {
 			for _, reward := range claim.Rewards {
-				received, overflow := grantMissionReward(cat, user, reward, nowMillis)
+				received, overflow := receiveMissionReward(cat, user, reward, nowMillis)
 				if received > 0 {
 					resp.ReceivedPossession = append(resp.ReceivedPossession, toMissionReward(reward, received))
 				}
@@ -54,6 +54,14 @@ func (s *MissionServiceServer) ReceiveMissionRewardsById(ctx context.Context, re
 	}
 
 	return resp, nil
+}
+
+func receiveMissionReward(cat *runtime.Catalogs, user *store.UserState, reward masterdata.EntityMMissionReward, nowMillis int64) (received, overflow int32) {
+	if model.PossessionType(reward.PossessionType) == model.PossessionTypeMissionPassPoint {
+		return cat.Mission.AddPassPoints(user, reward.PossessionId, reward.Count, cat.GameConfig.PossessionCountLimitMissionPassPoint, nowMillis), 0
+	}
+
+	return grantMissionReward(cat, user, reward, nowMillis)
 }
 
 func grantMissionReward(cat *runtime.Catalogs, user *store.UserState, reward masterdata.EntityMMissionReward, nowMillis int64) (received, overflow int32) {
@@ -85,6 +93,41 @@ func splitByRoom(count, room int32) (received, overflow int32) {
 	received = max(min(count, room), 0)
 
 	return received, count - received
+}
+
+func (s *MissionServiceServer) ReceiveMissionPassRewards(ctx context.Context, req *pb.ReceiveMissionPassRewardsRequest) (*pb.ReceiveMissionPassRewardsResponse, error) {
+	log.Printf("[MissionService] ReceiveMissionPassRewards: missionPassId=%d", req.MissionPassId)
+
+	cat := s.holder.Get()
+	userId := CurrentUserId(ctx, s.users, s.sessions)
+	nowMillis := gametime.NowMillis()
+
+	resp := &pb.ReceiveMissionPassRewardsResponse{}
+
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		for _, reward := range cat.Mission.ReceivePassRewards(user, req.MissionPassId, nowMillis) {
+			received, overflow := grantMissionReward(cat, user, reward, nowMillis)
+			if received > 0 {
+				resp.ReceivedPossession = append(resp.ReceivedPossession, toMissionPassReward(reward, received))
+			}
+			if overflow > 0 {
+				resp.OverflowPossession = append(resp.OverflowPossession, toMissionPassReward(reward, overflow))
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return resp, nil
+}
+
+func toMissionPassReward(reward masterdata.EntityMMissionReward, count int32) *pb.MissionPassReward {
+	return &pb.MissionPassReward{
+		PossessionType: reward.PossessionType,
+		PossessionId:   reward.PossessionId,
+		Count:          count,
+	}
 }
 
 func toMissionReward(reward masterdata.EntityMMissionReward, count int32) *pb.MissionReward {

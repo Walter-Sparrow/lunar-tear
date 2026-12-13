@@ -14,7 +14,8 @@ type Claim struct {
 	Rewards   []masterdata.EntityMMissionReward
 }
 
-func (c *Catalog) PlanClaims(user *store.UserState, missionIds []int32) []Claim {
+func (c *Catalog) PlanClaims(user *store.UserState, missionIds []int32, now time.Time) []Claim {
+	nowMillis := now.UnixMilli()
 	claims := make([]Claim, 0, len(missionIds))
 	seen := make(map[int32]struct{}, len(missionIds))
 
@@ -29,7 +30,10 @@ func (c *Catalog) PlanClaims(user *store.UserState, missionIds []int32) []Claim 
 		if !known || !exists || row.MissionProgressStatusType != int32(model.MissionProgressStatusTypeClear) {
 			continue
 		}
-		if !grantable(c.rewards[rewardId]) {
+		if c.timings[missionId].stale(row, nowMillis) {
+			continue
+		}
+		if !c.grantable(c.rewards[rewardId], nowMillis) {
 			continue
 		}
 
@@ -47,9 +51,18 @@ func MarkReceived(user *store.UserState, missionId int32, now time.Time) {
 	user.Missions[missionId] = row
 }
 
-func grantable(rewards []masterdata.EntityMMissionReward) bool {
+func (c *Catalog) grantable(rewards []masterdata.EntityMMissionReward, nowMillis int64) bool {
 	for _, reward := range rewards {
-		if !store.CanGrant(model.PossessionType(reward.PossessionType)) {
+		possessionType := model.PossessionType(reward.PossessionType)
+		if possessionType == model.PossessionTypeMissionPassPoint {
+			if !c.PassLive(reward.PossessionId, nowMillis) {
+				return false
+			}
+
+			continue
+		}
+
+		if !store.CanGrant(possessionType) {
 			return false
 		}
 	}

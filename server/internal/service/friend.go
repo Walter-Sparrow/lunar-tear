@@ -99,6 +99,18 @@ func (s *FriendServiceServer) grantCheerStamina(userId int64, cheers int) error 
 	return err
 }
 
+func (s *FriendServiceServer) recordCheersSent(userId int64, cheers int) error {
+	if cheers == 0 {
+		return nil
+	}
+
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		store.AddPlayHistory(user, model.PlayHistoryTypeCheersSent, int64(cheers), gametime.NowMillis())
+	})
+
+	return err
+}
+
 func toUser(card store.UserCard) *pb.User {
 	return &pb.User{
 		PlayerId:          card.PlayerId,
@@ -322,6 +334,10 @@ func (s *FriendServiceServer) CheerFriend(ctx context.Context, req *pb.CheerFrie
 		return nil, s.rejection(ctx, reason)
 	}
 
+	if err := s.recordCheersSent(userId, 1); err != nil {
+		return nil, fmt.Errorf("record cheers sent: %w", err)
+	}
+
 	if err := s.grantCheerStamina(userId, 1); err != nil {
 		return nil, fmt.Errorf("grant cheer stamina: %w", err)
 	}
@@ -341,6 +357,10 @@ func (s *FriendServiceServer) BulkCheerFriend(ctx context.Context, req *emptypb.
 	playerIds, err := s.playerIds(friendUserIds)
 	if err != nil {
 		return nil, fmt.Errorf("resolve player ids: %w", err)
+	}
+
+	if err := s.recordCheersSent(userId, len(friendUserIds)); err != nil {
+		return nil, fmt.Errorf("record cheers sent: %w", err)
 	}
 
 	if err := s.grantCheerStamina(userId, len(friendUserIds)); err != nil {

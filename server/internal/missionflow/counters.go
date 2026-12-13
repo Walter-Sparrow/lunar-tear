@@ -172,6 +172,14 @@ func countWalkedDistance(v *updateView, _ *target) int32 {
 	return playHistoryRise(v, model.PlayHistoryTypeDistanceWalked)
 }
 
+func countLoginRises(v *updateView, _ *target) int32 {
+	return rise(v.before.Login.TotalLoginCount, v.user.Login.TotalLoginCount)
+}
+
+func countCheersSent(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypeCheersSent)
+}
+
 func countBigHuntPlays(v *updateView, _ *target) int32 {
 	var total int32
 	for bossQuestId, status := range v.user.BigHuntStatuses {

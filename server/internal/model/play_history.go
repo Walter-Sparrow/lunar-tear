@@ -27,6 +27,7 @@ const (
 	PlayHistoryTypeWeaponsAscended     PlayHistoryType = 26
 	PlayHistoryTypeCompanionsEnhanced  PlayHistoryType = 27
 	PlayHistoryTypeMemoirsEnhanced     PlayHistoryType = 28
+	PlayHistoryTypeCheersSent          PlayHistoryType = 100
 )
 
 type PlayHistoryCategory int32

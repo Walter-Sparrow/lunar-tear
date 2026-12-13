@@ -44,6 +44,7 @@ func saturatingAdd(a, b int32) int32 {
 
 type conditionSource struct {
 	obtain      func(*updateView, *target) (int32, bool)
+	obtainFor   func(*updateView, *servedMission) (int32, bool)
 	mode        applyMode
 	domain      model.MissionTargetDomain
 	takesTarget bool
@@ -82,6 +83,10 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeGachaDrawByCount:                 {obtain: counted(countGachaDraws), mode: applyAdd, domain: model.MissionTargetDomainGacha, takesTarget: true},
 	model.MissionClearConditionTypeQuestBattleAnnihilatedCount:      {obtain: counted(countPartyEliminations), mode: applyAdd},
 	model.MissionClearConditionTypeTowerWalkedDistance:              {obtain: counted(countWalkedDistance), mode: applyAdd},
+	model.MissionClearConditionTypeUserLoginByCountFromUnlock:       {obtain: counted(countLoginRises), mode: applyAdd},
+	model.MissionClearConditionTypeCheerFriendByCount:               {obtain: counted(countCheersSent), mode: applyAdd},
+
+	model.MissionClearConditionTypeMissionClearForAllDailyBySubCategoryId: {obtainFor: observeDailiesCleared, mode: applySet},
 
 	model.MissionClearConditionTypePvpFinishByWinStreakCount:           {obtain: observePvpStreakStep, mode: applyStreak},
 	model.MissionClearConditionTypePvpFinishByWinStreakCountFromUnlock: {obtain: observePvpStreakStep, mode: applyStreak},
@@ -127,6 +132,10 @@ func newUpdateView(before, after *store.UserState, cat *Catalog, nowMillis int64
 }
 
 func (v *updateView) value(m *servedMission) (int32, bool) {
+	if m.source.obtainFor != nil {
+		return m.source.obtainFor(v, m)
+	}
+
 	key := valueKey{m.conditionType, m.optionGroupId}
 	if cached, ok := v.values[key]; ok {
 		return cached.value, cached.observed

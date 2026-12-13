@@ -15,8 +15,16 @@ type unlock struct {
 	value         int32
 }
 
+type groupTerm struct {
+	groupId int32
+	termId  int32
+}
+
 type servedMission struct {
 	id            int32
+	groupId       int32
+	termId        int32
+	timing        timing
 	conditionType model.MissionClearConditionType
 	optionGroupId int32
 	required      int32
@@ -29,6 +37,9 @@ type servedMission struct {
 
 type Catalog struct {
 	missions      []servedMission
+	groupMembers  map[groupTerm][]int
+	timings       map[int32]timing
+	passes        map[int32]*pass
 	rewardIds     map[int32]int32
 	rewards       map[int32][]masterdata.EntityMMissionReward
 	reportItemIds map[int32]struct{}
@@ -83,7 +94,14 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 	resolved.resolveShopItemIds(itemIdsByShop)
 	resolved.resolveGachaIds(gachaEntries)
 
+	passes, err := loadPasses()
+	if err != nil {
+		return nil, err
+	}
+
 	catalog := &Catalog{
+		timings:       make(map[int32]timing, len(missions)),
+		passes:        passes,
 		rewardIds:     make(map[int32]int32, len(missions)),
 		rewards:       make(map[int32][]masterdata.EntityMMissionReward),
 		reportItemIds: make(map[int32]struct{}),
@@ -136,6 +154,9 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 
 	for _, row := range missions {
 		catalog.rewardIds[row.MissionId] = row.MissionRewardId
+		if term, ok := termById[row.MissionTermId]; ok {
+			catalog.timings[row.MissionId] = newTiming(categoryByGroup[row.MissionGroupId], term.StartDatetime)
+		}
 	}
 
 	hidden := resolved.hiddenMissionIds()
@@ -151,7 +172,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		}
 
 		category := categoryByGroup[row.MissionGroupId]
-		if category != model.MissionCategoryTypeChallenge && category != model.MissionCategoryTypeSpecial {
+		if !isServedCategory(category) {
 			continue
 		}
 
@@ -172,6 +193,9 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 
 		catalog.missions = append(catalog.missions, servedMission{
 			id:            row.MissionId,
+			groupId:       row.MissionGroupId,
+			termId:        row.MissionTermId,
+			timing:        catalog.timings[row.MissionId],
 			conditionType: conditionType,
 			optionGroupId: row.MissionClearConditionOptionGroupId,
 			required:      row.ClearConditionValue,
@@ -184,6 +208,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 	}
 
 	catalog.sortByUnlockDepth()
+	catalog.indexGroupMembers()
 
 	return catalog, nil
 }
@@ -311,7 +336,27 @@ func (c *Catalog) sortByUnlockDepth() {
 		return depth
 	}
 
+	for _, m := range c.missions {
+		depthOf(m.id)
+	}
+
 	sort.SliceStable(c.missions, func(i, j int) bool {
+		if aggregate(&c.missions[i]) != aggregate(&c.missions[j]) {
+			return aggregate(&c.missions[j])
+		}
+
 		return depthOf(c.missions[i].id) < depthOf(c.missions[j].id)
 	})
+}
+
+func aggregate(m *servedMission) bool {
+	return m.source.obtainFor != nil
+}
+
+func (c *Catalog) indexGroupMembers() {
+	c.groupMembers = make(map[groupTerm][]int)
+	for i := range c.missions {
+		key := groupTerm{c.missions[i].groupId, c.missions[i].termId}
+		c.groupMembers[key] = append(c.groupMembers[key], i)
+	}
 }

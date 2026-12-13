@@ -25,6 +25,7 @@ func FullClientTableMap(user store.UserState) map[string]string {
 		"IUserLogin":                              projectTable("IUserLogin", user),
 		"IUserLoginBonus":                         projectTable("IUserLoginBonus", user),
 		"IUserMission":                            projectTable("IUserMission", user),
+		"IUserMissionPassPoint":                   projectTable("IUserMissionPassPoint", user),
 		"IUserMainQuestFlowStatus":                projectTable("IUserMainQuestFlowStatus", user),
 		"IUserMainQuestMainFlowStatus":            projectTable("IUserMainQuestMainFlowStatus", user),
 		"IUserMainQuestProgressStatus":            projectTable("IUserMainQuestProgressStatus", user),

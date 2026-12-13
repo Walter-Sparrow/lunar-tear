@@ -18,7 +18,8 @@ func (c *Catalog) Evaluate(before, after *store.UserState, now time.Time) {
 		}
 
 		row, exists := after.Missions[m.id]
-		if exists && row.MissionProgressStatusType >= int32(model.MissionProgressStatusTypeClear) {
+		stale := exists && m.timing.stale(row, nowMillis)
+		if exists && !stale && row.MissionProgressStatusType >= int32(model.MissionProgressStatusTypeClear) {
 			continue
 		}
 		if !m.unlock.satisfied(after) {
@@ -35,7 +36,11 @@ func (c *Catalog) Evaluate(before, after *store.UserState, now time.Time) {
 			continue
 		}
 
-		if next, changed := advance(row, m.source.mode, m.source.mode.next(row.ProgressValue, value), m.required, nowMillis); changed {
+		if stale {
+			row = newMissionRow(m.id, nowMillis)
+		}
+
+		if next, changed := advance(row, m.source.mode, m.source.mode.next(row.ProgressValue, value), m.required, nowMillis); changed || stale {
 			after.Missions[m.id] = next
 		}
 	}

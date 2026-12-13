@@ -55,7 +55,7 @@ func TestPlanClaims(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			claims := claimCatalog().PlanClaims(claimUser(tt.statuses), tt.ids)
+			claims := claimCatalog().PlanClaims(claimUser(tt.statuses), tt.ids, time.UnixMilli(1000))
 
 			got := make([]int32, 0, len(claims))
 			for _, claim := range claims {
@@ -71,7 +71,7 @@ func TestPlanClaims(t *testing.T) {
 func TestPlanClaimsRewards(t *testing.T) {
 	user := claimUser(map[int32]model.MissionProgressStatusType{1: model.MissionProgressStatusTypeClear, 2: model.MissionProgressStatusTypeClear})
 
-	claims := claimCatalog().PlanClaims(user, []int32{2, 1})
+	claims := claimCatalog().PlanClaims(user, []int32{2, 1}, time.UnixMilli(1000))
 	if len(claims) != 2 || claims[0].MissionId != 2 || len(claims[0].Rewards) != 1 || claims[1].MissionId != 1 || len(claims[1].Rewards) != 2 {
 		t.Fatalf("claims = %+v", claims)
 	}
