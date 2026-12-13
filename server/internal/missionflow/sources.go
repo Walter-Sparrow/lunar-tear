@@ -12,14 +12,34 @@ type applyMode int
 const (
 	applySet applyMode = iota
 	applyAdd
+	applyStreak
 )
 
 func (m applyMode) next(current, value int32) int32 {
-	if m == applyAdd {
-		return int32(min(int64(current)+int64(value), math.MaxInt32))
+	switch m {
+	case applyAdd:
+		return saturatingAdd(current, value)
+	case applyStreak:
+		if value == 0 {
+			return 0
+		}
+
+		return saturatingAdd(current, value)
 	}
 
 	return value
+}
+
+func (m applyMode) floor(current int32) int32 {
+	if m == applyStreak {
+		return 0
+	}
+
+	return current
+}
+
+func saturatingAdd(a, b int32) int32 {
+	return int32(min(int64(a)+int64(b), math.MaxInt32))
 }
 
 type conditionSource struct {
@@ -39,6 +59,7 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeCharacterBoardPanelReleaseByCount: {obtain: fromState(readReleasedPanels), mode: applySet, takesTarget: true},
 	model.MissionClearConditionTypeReportCount:                       {obtain: fromState(readReportCount), mode: applySet},
 	model.MissionClearConditionTypeCharacterRebirthCount:             {obtain: fromState(readRebirthCount), mode: applySet, takesTarget: true, needsTarget: true},
+	model.MissionClearConditionTypeSetFavoriteCharacter:              {obtain: fromState(readFavoriteCostumeSet), mode: applySet},
 
 	model.MissionClearConditionTypeQuestClearByCount:                {obtain: counted(countQuestClears), mode: applyAdd, domain: model.MissionTargetDomainQuest, takesTarget: true},
 	model.MissionClearConditionTypeConsumeStaminaAmount:             {obtain: counted(countQuestStamina), mode: applyAdd},
@@ -49,6 +70,21 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeCostumeAwakenCount:               {obtain: counted(countCostumeAwakens), mode: applyAdd, domain: model.MissionTargetDomainCostume, takesTarget: true},
 	model.MissionClearConditionTypeWeaponAwakenCount:                {obtain: counted(countWeaponAwakens), mode: applyAdd},
 	model.MissionClearConditionTypeWeaponEvolveByCount:              {obtain: counted(countWeaponEvolutions), mode: applyAdd, domain: model.MissionTargetDomainWeapon, takesTarget: true},
+	model.MissionClearConditionTypePvpFinishByCount:                 {obtain: counted(countPvpMatches), mode: applyAdd},
+	model.MissionClearConditionTypePvpFinishByWinCount:              {obtain: counted(countPvpWins), mode: applyAdd},
+	model.MissionClearConditionTypeExploreFinishByCount:             {obtain: counted(countExploreGames), mode: applyAdd},
+	model.MissionClearConditionTypeBigHuntPlayByCount:               {obtain: counted(countBigHuntPlays), mode: applyAdd},
+	model.MissionClearConditionTypeWeaponEnhanceByCount:             {obtain: counted(countEnhanceRequests(model.PlayHistoryTypeWeaponsEnhanced)), mode: applyAdd},
+	model.MissionClearConditionTypeCostumeEnhanceByCount:            {obtain: counted(countEnhanceRequests(model.PlayHistoryTypeCharactersEnhanced)), mode: applyAdd},
+	model.MissionClearConditionTypeCompanionEnhanceByCount:          {obtain: counted(countCompanionEnhances), mode: applyAdd},
+	model.MissionClearConditionTypePartsEnhanceByCount:              {obtain: counted(countPartsEnhances), mode: applyAdd},
+	model.MissionClearConditionTypeShopBuyByCount:                   {obtain: counted(countShopPurchases), mode: applyAdd, domain: model.MissionTargetDomainShop, takesTarget: true},
+	model.MissionClearConditionTypeGachaDrawByCount:                 {obtain: counted(countGachaDraws), mode: applyAdd, domain: model.MissionTargetDomainGacha, takesTarget: true},
+	model.MissionClearConditionTypeQuestBattleAnnihilatedCount:      {obtain: counted(countPartyEliminations), mode: applyAdd},
+	model.MissionClearConditionTypeTowerWalkedDistance:              {obtain: counted(countWalkedDistance), mode: applyAdd},
+
+	model.MissionClearConditionTypePvpFinishByWinStreakCount:           {obtain: observePvpStreakStep, mode: applyStreak},
+	model.MissionClearConditionTypePvpFinishByWinStreakCountFromUnlock: {obtain: observePvpStreakStep, mode: applyStreak},
 }
 
 func fromState(read func(*updateView, *target) int32) func(*updateView, *target) (int32, bool) {
@@ -79,14 +115,15 @@ type updateView struct {
 	before         *store.UserState
 	user           *store.UserState
 	cat            *Catalog
+	nowMillis      int64
 	values         map[valueKey]observation
 	raisedCostumes map[int32]int32
 	raisedWeapons  map[int32]int32
 	groupPanels    map[int32]int32
 }
 
-func newUpdateView(before, after *store.UserState, cat *Catalog) *updateView {
-	return &updateView{before: before, user: after, cat: cat, values: make(map[valueKey]observation)}
+func newUpdateView(before, after *store.UserState, cat *Catalog, nowMillis int64) *updateView {
+	return &updateView{before: before, user: after, cat: cat, nowMillis: nowMillis, values: make(map[valueKey]observation)}
 }
 
 func (v *updateView) value(m *servedMission) (int32, bool) {

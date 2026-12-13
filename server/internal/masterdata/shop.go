@@ -41,6 +41,16 @@ func (s ShopLimitedStock) ResetBoundary(nowMillis int64) (int64, bool) {
 	return 0, false
 }
 
+func (s ShopLimitedStock) Expired(boughtCount int32, lastChangedMillis, nowMillis int64) bool {
+	if boughtCount == 0 {
+		return false
+	}
+
+	boundary, ok := s.ResetBoundary(nowMillis)
+
+	return ok && lastChangedMillis < boundary
+}
+
 func (s ShopLimitedStock) IsEnforced() bool {
 	return s.ResetType == model.AutoResetTypeNone || s.ResetPeriod == 1 || s.isWeekly()
 }

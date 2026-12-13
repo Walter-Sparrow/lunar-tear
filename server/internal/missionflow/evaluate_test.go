@@ -15,6 +15,7 @@ func TestAdvance(t *testing.T) {
 	tests := []struct {
 		name        string
 		row         store.UserMissionState
+		mode        applyMode
 		value       int32
 		wantRow     store.UserMissionState
 		wantChanged bool
@@ -48,6 +49,14 @@ func TestAdvance(t *testing.T) {
 			wantChanged: true,
 		},
 		{
+			name:        "streak mode lets progress drop",
+			row:         store.UserMissionState{MissionProgressStatusType: inProgress, ProgressValue: 4, LatestVersion: 1},
+			mode:        applyStreak,
+			value:       0,
+			wantRow:     store.UserMissionState{MissionProgressStatusType: inProgress, LatestVersion: 100},
+			wantChanged: true,
+		},
+		{
 			name:        "value above the required value is capped",
 			row:         store.UserMissionState{MissionProgressStatusType: inProgress, LatestVersion: 1},
 			value:       999,
@@ -58,7 +67,7 @@ func TestAdvance(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotRow, gotChanged := advance(tt.row, tt.value, 10, 100)
+			gotRow, gotChanged := advance(tt.row, tt.mode, tt.value, 10, 100)
 			if gotRow != tt.wantRow || gotChanged != tt.wantChanged {
 				t.Fatalf("advance = %+v, %v; want %+v, %v", gotRow, gotChanged, tt.wantRow, tt.wantChanged)
 			}

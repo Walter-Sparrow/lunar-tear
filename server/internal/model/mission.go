@@ -99,6 +99,8 @@ const (
 	MissionTargetDomainQuest   MissionTargetDomain = "quest"
 	MissionTargetDomainWeapon  MissionTargetDomain = "weapon"
 	MissionTargetDomainCostume MissionTargetDomain = "costume"
+	MissionTargetDomainShop    MissionTargetDomain = "shop"
+	MissionTargetDomainGacha   MissionTargetDomain = "gacha"
 )
 
 type MissionUnlockConditionType int32

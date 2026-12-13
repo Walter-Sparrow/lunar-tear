@@ -3,11 +3,22 @@ package missionflow
 import (
 	"math"
 
+	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
 
 func rise(before, after int32) int32 {
 	return max(after-before, 0)
+}
+
+func playHistoryRise(v *updateView, types ...model.PlayHistoryType) int32 {
+	var total int64
+	for _, historyType := range types {
+		total += max(v.user.PlayHistory[historyType]-v.before.PlayHistory[historyType], 0)
+	}
+
+	return int32(min(total, math.MaxInt32))
 }
 
 func countQuestClears(v *updateView, t *target) int32 {
@@ -123,4 +134,123 @@ func countWeaponEvolutions(v *updateView, t *target) int32 {
 
 func isEvolution(before, after store.WeaponState, t *target) bool {
 	return before.WeaponId != after.WeaponId && (t.contains(before.WeaponId) || t.contains(after.WeaponId))
+}
+
+func pvpConcluded(v *updateView) bool {
+	return v.user.PvpStatus.WinStreakCountUpdateDatetime > v.before.PvpStatus.WinStreakCountUpdateDatetime
+}
+
+func pvpWon(v *updateView) bool {
+	return v.user.PvpStatus.WinStreakCount > 0
+}
+
+func countPvpMatches(v *updateView, _ *target) int32 {
+	if pvpConcluded(v) {
+		return 1
+	}
+
+	return 0
+}
+
+func countPvpWins(v *updateView, _ *target) int32 {
+	if pvpConcluded(v) && pvpWon(v) {
+		return 1
+	}
+
+	return 0
+}
+
+func countExploreGames(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypeShootingGames, model.PlayHistoryTypeExplorationTwoGames)
+}
+
+func countPartyEliminations(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypePartyEliminated)
+}
+
+func countWalkedDistance(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypeDistanceWalked)
+}
+
+func countBigHuntPlays(v *updateView, _ *target) int32 {
+	var total int32
+	for bossQuestId, status := range v.user.BigHuntStatuses {
+		previous := v.before.BigHuntStatuses[bossQuestId]
+		if status.LatestChallengeDatetime <= previous.LatestChallengeDatetime {
+			continue
+		}
+
+		attemptsBefore := previous.DailyChallengeCount
+		if previous.LatestChallengeDatetime < gametime.StartOfDayMillisAt(status.LatestChallengeDatetime) {
+			attemptsBefore = 0
+		}
+
+		total += rise(attemptsBefore, status.DailyChallengeCount)
+	}
+
+	return total
+}
+
+func countEnhanceRequests(historyType model.PlayHistoryType) func(*updateView, *target) int32 {
+	return func(v *updateView, _ *target) int32 {
+		if playHistoryRise(v, historyType) > 0 {
+			return 1
+		}
+
+		return 0
+	}
+}
+
+func countCompanionEnhances(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypeCompanionsEnhanced)
+}
+
+func countPartsEnhances(v *updateView, _ *target) int32 {
+	if v.user.ConsumableItems[v.cat.goldItemId] >= v.before.ConsumableItems[v.cat.goldItemId] {
+		return 0
+	}
+
+	var total int32
+	for uuid, part := range v.user.Parts {
+		if previous, existed := v.before.Parts[uuid]; existed && part.LatestVersion != previous.LatestVersion {
+			total++
+		}
+	}
+
+	return total
+}
+
+func countShopPurchases(v *updateView, t *target) int32 {
+	var total int32
+	for shopItemId, item := range v.user.ShopItems {
+		if t.contains(shopItemId) {
+			total += rise(v.boughtCountBefore(shopItemId, item), item.BoughtCount)
+		}
+	}
+
+	return total
+}
+
+func countGachaDraws(v *updateView, t *target) int32 {
+	var total int32
+	for gachaId, banner := range v.user.Gacha.BannerStates {
+		if t.contains(gachaId) {
+			total += rise(v.before.Gacha.BannerStates[gachaId].DrawCount, banner.DrawCount)
+		}
+	}
+
+	return total
+}
+
+func (v *updateView) boughtCountBefore(shopItemId int32, item store.UserShopItemState) int32 {
+	previous := v.before.ShopItems[shopItemId]
+	if item.LatestBoughtCountChangedDatetime == previous.LatestBoughtCountChangedDatetime {
+		return previous.BoughtCount
+	}
+
+	if stock, limited := v.cat.shopStock[shopItemId]; limited && stock.Expired(previous.BoughtCount, previous.LatestBoughtCountChangedDatetime, v.nowMillis) {
+		return 0
+	}
+
+	return previous.BoughtCount
 }

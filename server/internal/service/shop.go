@@ -254,12 +254,7 @@ func applyShopContentEffects(cat *runtime.Catalogs, user *store.UserState, shopI
 func restockShopItems(catalog *masterdata.ShopCatalog, user *store.UserState, nowMillis int64) {
 	for shopItemId, si := range user.ShopItems {
 		stock, ok := catalog.LimitedStock[catalog.Items[shopItemId].ShopItemLimitedStockId]
-		if !ok || si.BoughtCount == 0 {
-			continue
-		}
-
-		boundary, ok := stock.ResetBoundary(nowMillis)
-		if !ok || si.LatestBoughtCountChangedDatetime >= boundary {
+		if !ok || !stock.Expired(si.BoughtCount, si.LatestBoughtCountChangedDatetime, nowMillis) {
 			continue
 		}
 

@@ -75,6 +75,14 @@ func readRebirthCount(v *updateView, t *target) int32 {
 	return best
 }
 
+func readFavoriteCostumeSet(v *updateView, _ *target) int32 {
+	if v.user.Profile.FavoriteCostumeId != 0 {
+		return 1
+	}
+
+	return 0
+}
+
 func releasedPanels(board store.CharacterBoardState, panelMask [4]uint32) int32 {
 	fields := [4]int32{board.PanelReleaseBit1, board.PanelReleaseBit2, board.PanelReleaseBit3, board.PanelReleaseBit4}
 

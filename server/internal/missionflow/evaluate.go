@@ -9,7 +9,7 @@ import (
 
 func (c *Catalog) Evaluate(before, after *store.UserState, now time.Time) {
 	nowMillis := now.UnixMilli()
-	view := newUpdateView(before, after, c)
+	view := newUpdateView(before, after, c, nowMillis)
 
 	for i := range c.missions {
 		m := &c.missions[i]
@@ -35,7 +35,7 @@ func (c *Catalog) Evaluate(before, after *store.UserState, now time.Time) {
 			continue
 		}
 
-		if next, changed := advance(row, m.source.mode.next(row.ProgressValue, value), m.required, nowMillis); changed {
+		if next, changed := advance(row, m.source.mode, m.source.mode.next(row.ProgressValue, value), m.required, nowMillis); changed {
 			after.Missions[m.id] = next
 		}
 	}
@@ -50,8 +50,8 @@ func newMissionRow(missionId int32, nowMillis int64) store.UserMissionState {
 	}
 }
 
-func advance(row store.UserMissionState, value, required int32, nowMillis int64) (store.UserMissionState, bool) {
-	value = max(min(value, required), row.ProgressValue)
+func advance(row store.UserMissionState, mode applyMode, value, required int32, nowMillis int64) (store.UserMissionState, bool) {
+	value = max(min(value, required), mode.floor(row.ProgressValue))
 	cleared := value >= required
 	if value == row.ProgressValue && !cleared {
 		return row, false

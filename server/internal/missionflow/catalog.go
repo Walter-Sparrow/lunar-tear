@@ -6,6 +6,7 @@ import (
 
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -34,9 +35,11 @@ type Catalog struct {
 	boardGroupIds map[int32]int32
 	panelMasks    map[int32][4]uint32
 	questStamina  map[int32]int32
+	goldItemId    int32
+	shopStock     map[int32]masterdata.ShopLimitedStock
 }
 
-func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog) (*Catalog, error) {
+func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, gachaEntries []store.GachaCatalogEntry, goldItemId int32) (*Catalog, error) {
 	missions, err := utils.ReadTable[masterdata.EntityMMission]("m_mission")
 	if err != nil {
 		return nil, fmt.Errorf("load mission table: %w", err)
@@ -72,6 +75,14 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		return nil, err
 	}
 
+	itemIdsByShop, err := loadShopItemIds()
+	if err != nil {
+		return nil, err
+	}
+
+	resolved.resolveShopItemIds(itemIdsByShop)
+	resolved.resolveGachaIds(gachaEntries)
+
 	catalog := &Catalog{
 		rewardIds:     make(map[int32]int32, len(missions)),
 		rewards:       make(map[int32][]masterdata.EntityMMissionReward),
@@ -79,6 +90,14 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		boardGroupIds: make(map[int32]int32, len(boards.BoardById)),
 		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
 		questStamina:  make(map[int32]int32, len(quests.QuestById)),
+		goldItemId:    goldItemId,
+		shopStock:     make(map[int32]masterdata.ShopLimitedStock, len(shop.Items)),
+	}
+
+	for shopItemId, item := range shop.Items {
+		if stock, ok := shop.LimitedStock[item.ShopItemLimitedStockId]; ok {
+			catalog.shopStock[shopItemId] = stock
+		}
 	}
 
 	for questId, quest := range quests.QuestById {
@@ -167,6 +186,42 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 	catalog.sortByUnlockDepth()
 
 	return catalog, nil
+}
+
+func loadShopItemIds() (map[int32][]int32, error) {
+	shops, err := utils.ReadTable[masterdata.EntityMShop]("m_shop")
+	if err != nil {
+		return nil, fmt.Errorf("load shop table: %w", err)
+	}
+
+	cellGroups, err := utils.ReadTable[masterdata.EntityMShopItemCellGroup]("m_shop_item_cell_group")
+	if err != nil {
+		return nil, fmt.Errorf("load shop item cell group table: %w", err)
+	}
+
+	cells, err := utils.ReadTable[masterdata.EntityMShopItemCell]("m_shop_item_cell")
+	if err != nil {
+		return nil, fmt.Errorf("load shop item cell table: %w", err)
+	}
+
+	itemIdByCell := make(map[int32]int32, len(cells))
+	for _, cell := range cells {
+		itemIdByCell[cell.ShopItemCellId] = cell.ShopItemId
+	}
+
+	itemIdsByGroup := make(map[int32][]int32, len(cellGroups))
+	for _, group := range cellGroups {
+		if itemId, ok := itemIdByCell[group.ShopItemCellId]; ok {
+			itemIdsByGroup[group.ShopItemCellGroupId] = append(itemIdsByGroup[group.ShopItemCellGroupId], itemId)
+		}
+	}
+
+	itemIdsByShop := make(map[int32][]int32, len(shops))
+	for _, shop := range shops {
+		itemIdsByShop[shop.ShopId] = itemIdsByGroup[shop.ShopItemCellGroupId]
+	}
+
+	return itemIdsByShop, nil
 }
 
 func (c *Catalog) ServedCount() int {

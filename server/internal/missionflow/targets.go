@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
 )
 
 //go:embed targets.json
@@ -16,6 +17,8 @@ type target struct {
 	Domain        model.MissionTargetDomain `json:"domain"`
 	Ids           []int32                   `json:"ids"`
 	BoardGroupIds []int32                   `json:"boardGroupIds"`
+	LabelType     int32                     `json:"labelType"`
+	AutoResetType model.AutoResetType       `json:"autoResetType"`
 }
 
 type targets struct {
@@ -30,6 +33,50 @@ func loadTargets() (*targets, error) {
 	}
 
 	return &t, nil
+}
+
+func (t *targets) resolveGachaIds(entries []store.GachaCatalogEntry) {
+	for key, resolved := range t.OptionGroups {
+		if resolved.Domain != model.MissionTargetDomainGacha {
+			continue
+		}
+
+		for _, entry := range entries {
+			byLabel := resolved.LabelType != 0 && entry.GachaLabelType == resolved.LabelType
+			byReset := resolved.AutoResetType != 0 && model.AutoResetType(entry.GachaAutoResetType) == resolved.AutoResetType
+			if byLabel || byReset {
+				resolved.Ids = append(resolved.Ids, entry.GachaId)
+			}
+		}
+
+		if len(resolved.Ids) == 0 {
+			delete(t.OptionGroups, key)
+			continue
+		}
+
+		t.OptionGroups[key] = resolved
+	}
+}
+
+func (t *targets) resolveShopItemIds(itemIdsByShop map[int32][]int32) {
+	for key, resolved := range t.OptionGroups {
+		if resolved.Domain != model.MissionTargetDomainShop {
+			continue
+		}
+
+		var itemIds []int32
+		for _, shopId := range resolved.Ids {
+			itemIds = append(itemIds, itemIdsByShop[shopId]...)
+		}
+
+		if len(itemIds) == 0 {
+			delete(t.OptionGroups, key)
+			continue
+		}
+
+		resolved.Ids = itemIds
+		t.OptionGroups[key] = resolved
+	}
 }
 
 func (t *target) contains(id int32) bool {

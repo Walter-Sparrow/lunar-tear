@@ -8,6 +8,17 @@ func observeRaisedWeaponLevel(v *updateView, t *target) (int32, bool) {
 	return highestObserved(v.raisedWeaponLevels(), t)
 }
 
+func observePvpStreakStep(v *updateView, _ *target) (int32, bool) {
+	if !pvpConcluded(v) {
+		return 0, false
+	}
+	if pvpWon(v) {
+		return 1, true
+	}
+
+	return 0, true
+}
+
 func highestObserved(levelById map[int32]int32, t *target) (int32, bool) {
 	var best int32
 	if t == nil {

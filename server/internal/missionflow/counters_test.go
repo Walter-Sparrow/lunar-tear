@@ -9,13 +9,25 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
+const (
+	hour       int64 = 3600 * 1000
+	bigHuntNow int64 = 100*24*hour + 12*hour
+)
+
 func TestCountedSources(t *testing.T) {
-	catalog := &Catalog{questStamina: map[int32]int32{1: 10, 2: 20}}
+	const goldItemId int32 = 7
+
+	catalog := &Catalog{
+		questStamina: map[int32]int32{1: 10, 2: 20},
+		goldItemId:   goldItemId,
+		shopStock:    map[int32]masterdata.ShopLimitedStock{1: {ResetType: model.AutoResetTypeDaily, ResetPeriod: 1}},
+	}
 
 	tests := []struct {
 		name   string
 		count  func(*updateView, *target) int32
 		target *target
+		now    int64
 		before *store.UserState
 		after  *store.UserState
 		want   int32
@@ -157,11 +169,243 @@ func TestCountedSources(t *testing.T) {
 			after:  &store.UserState{Weapons: map[string]store.WeaponState{"a": {WeaponId: 101}, "b": {WeaponId: 201}}},
 			want:   1,
 		},
+		{
+			name:   "an arena match is concluded when the update datetime rises",
+			count:  countPvpMatches,
+			before: &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCountUpdateDatetime: 10}},
+			after:  &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCountUpdateDatetime: 20}},
+			want:   1,
+		},
+		{
+			name:   "an unchanged update datetime is no arena match",
+			count:  countPvpMatches,
+			before: &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCountUpdateDatetime: 10}},
+			after:  &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCountUpdateDatetime: 10}},
+			want:   0,
+		},
+		{
+			name:   "a concluded match with a positive streak is a win",
+			count:  countPvpWins,
+			before: &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 4, WinStreakCountUpdateDatetime: 10}},
+			after:  &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 5, WinStreakCountUpdateDatetime: 20}},
+			want:   1,
+		},
+		{
+			name:   "a win at the streak cap is still a win",
+			count:  countPvpWins,
+			before: &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 999, WinStreakCountUpdateDatetime: 10}},
+			after:  &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 999, WinStreakCountUpdateDatetime: 20}},
+			want:   1,
+		},
+		{
+			name:   "a concluded match with a zero streak is a loss",
+			count:  countPvpWins,
+			before: &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 4, WinStreakCountUpdateDatetime: 10}},
+			after:  &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 0, WinStreakCountUpdateDatetime: 20}},
+			want:   0,
+		},
+		{
+			name:   "a standing streak without a conclusion is not a win",
+			count:  countPvpWins,
+			before: &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 4, WinStreakCountUpdateDatetime: 10}},
+			after:  &store.UserState{PvpStatus: store.PvpStatusState{WinStreakCount: 4, WinStreakCountUpdateDatetime: 10}},
+			want:   0,
+		},
+		{
+			name:   "explore games sum both play histories",
+			count:  countExploreGames,
+			before: &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeShootingGames: 2, model.PlayHistoryTypeExplorationTwoGames: 1, model.PlayHistoryTypePartyEliminated: 5}},
+			after:  &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeShootingGames: 3, model.PlayHistoryTypeExplorationTwoGames: 2, model.PlayHistoryTypePartyEliminated: 9}},
+			want:   2,
+		},
+		{
+			name:   "party eliminations count the rise of their history",
+			count:  countPartyEliminations,
+			before: &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypePartyEliminated: 5}},
+			after:  &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypePartyEliminated: 7}},
+			want:   2,
+		},
+		{
+			name:   "walked distance counts metres from a first entry",
+			count:  countWalkedDistance,
+			before: &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{}},
+			after:  &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeDistanceWalked: 340}},
+			want:   340,
+		},
+		{
+			name:   "a lowered history is not negative",
+			count:  countWalkedDistance,
+			before: &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeDistanceWalked: 340}},
+			after:  &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeDistanceWalked: 100}},
+			want:   0,
+		},
+		{
+			name:   "a big hunt play on the same day adds one to the daily count",
+			count:  countBigHuntPlays,
+			before: &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 2, LatestChallengeDatetime: bigHuntNow - hour}}},
+			after:  &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 3, LatestChallengeDatetime: bigHuntNow}}},
+			want:   1,
+		},
+		{
+			name:   "a big hunt play after the daily reset counts from zero",
+			count:  countBigHuntPlays,
+			before: &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 5, LatestChallengeDatetime: bigHuntNow - 24*hour}}},
+			after:  &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 1, LatestChallengeDatetime: bigHuntNow}}},
+			want:   1,
+		},
+		{
+			name:   "a skipped batch counts every skipped play",
+			count:  countBigHuntPlays,
+			before: &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 1, LatestChallengeDatetime: bigHuntNow - hour}}},
+			after:  &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 4, LatestChallengeDatetime: bigHuntNow}}},
+			want:   3,
+		},
+		{
+			name:   "a first big hunt play creates the status",
+			count:  countBigHuntPlays,
+			before: &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{}},
+			after:  &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 1, LatestChallengeDatetime: bigHuntNow}}},
+			want:   1,
+		},
+		{
+			name:   "an untouched big hunt status is not a play",
+			count:  countBigHuntPlays,
+			before: &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 1, LatestChallengeDatetime: bigHuntNow}}},
+			after:  &store.UserState{BigHuntStatuses: map[int32]store.BigHuntStatus{1: {DailyChallengeCount: 1, LatestChallengeDatetime: bigHuntNow}}},
+			want:   0,
+		},
+		{
+			name:   "a weapon enhance with many materials is one request",
+			count:  countEnhanceRequests(model.PlayHistoryTypeWeaponsEnhanced),
+			before: &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeWeaponsEnhanced: 4}},
+			after:  &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeWeaponsEnhanced: 9}},
+			want:   1,
+		},
+		{
+			name:   "an untouched enhance history is no request",
+			count:  countEnhanceRequests(model.PlayHistoryTypeCharactersEnhanced),
+			before: &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeCharactersEnhanced: 4}},
+			after:  &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeCharactersEnhanced: 4}},
+			want:   0,
+		},
+		{
+			name:   "a companion enhance counts its rise",
+			count:  countCompanionEnhances,
+			before: &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{}},
+			after:  &store.UserState{PlayHistory: map[model.PlayHistoryType]int64{model.PlayHistoryTypeCompanionsEnhanced: 1}},
+			want:   1,
+		},
+		{
+			name:   "a part touched while gold is spent is an attempt",
+			count:  countPartsEnhances,
+			before: &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 500}, Parts: map[string]store.PartsState{"a": {LatestVersion: 1}, "b": {LatestVersion: 1}}},
+			after:  &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 300}, Parts: map[string]store.PartsState{"a": {Level: 2, LatestVersion: 9}, "b": {LatestVersion: 1}}},
+			want:   1,
+		},
+		{
+			name:   "a failed attempt leaves the level and still counts",
+			count:  countPartsEnhances,
+			before: &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 500}, Parts: map[string]store.PartsState{"a": {Level: 3, LatestVersion: 1}}},
+			after:  &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 300}, Parts: map[string]store.PartsState{"a": {Level: 3, LatestVersion: 9}}},
+			want:   1,
+		},
+		{
+			name:   "protecting a part without spending gold is no attempt",
+			count:  countPartsEnhances,
+			before: &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 500}, Parts: map[string]store.PartsState{"a": {LatestVersion: 1}}},
+			after:  &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 500}, Parts: map[string]store.PartsState{"a": {IsProtected: true, LatestVersion: 9}}},
+			want:   0,
+		},
+		{
+			name:   "a part granted while gold is spent is no attempt",
+			count:  countPartsEnhances,
+			before: &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 500}, Parts: map[string]store.PartsState{}},
+			after:  &store.UserState{ConsumableItems: map[int32]int32{goldItemId: 300}, Parts: map[string]store.PartsState{"a": {LatestVersion: 9}}},
+			want:   0,
+		},
+		{
+			name:   "shop purchases sum the bought count rise",
+			count:  countShopPurchases,
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 2}, 2: {BoughtCount: 1}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5}, 2: {BoughtCount: 1}, 3: {BoughtCount: 4}}},
+			want:   7,
+		},
+		{
+			name:   "shop purchases are limited to the target items",
+			count:  countShopPurchases,
+			target: &target{Ids: []int32{3}},
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 2}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5}, 3: {BoughtCount: 4}}},
+			want:   4,
+		},
+		{
+			name:   "a gem refresh reset counts nothing",
+			count:  countShopPurchases,
+			now:    bigHuntNow,
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{2: {BoughtCount: 5, LatestBoughtCountChangedDatetime: bigHuntNow - hour}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{2: {BoughtCount: 0, LatestBoughtCountChangedDatetime: bigHuntNow}}},
+			want:   0,
+		},
+		{
+			name:   "an expired stock counts a purchase smaller than the old count in full",
+			count:  countShopPurchases,
+			now:    bigHuntNow,
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5, LatestBoughtCountChangedDatetime: bigHuntNow - 24*hour}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 1, LatestBoughtCountChangedDatetime: bigHuntNow}}},
+			want:   1,
+		},
+		{
+			name:   "an expired stock counts a purchase larger than the old count in full",
+			count:  countShopPurchases,
+			now:    bigHuntNow,
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 2, LatestBoughtCountChangedDatetime: bigHuntNow - 24*hour}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5, LatestBoughtCountChangedDatetime: bigHuntNow}}},
+			want:   5,
+		},
+		{
+			name:   "a stock inside its window keeps the old count",
+			count:  countShopPurchases,
+			now:    bigHuntNow,
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 2, LatestBoughtCountChangedDatetime: bigHuntNow - hour}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5, LatestBoughtCountChangedDatetime: bigHuntNow}}},
+			want:   3,
+		},
+		{
+			name:   "an expired stock with no purchase counts nothing",
+			count:  countShopPurchases,
+			now:    bigHuntNow,
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5, LatestBoughtCountChangedDatetime: bigHuntNow - 24*hour}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 0, LatestBoughtCountChangedDatetime: bigHuntNow}}},
+			want:   0,
+		},
+		{
+			name:   "an expired stock left untouched counts nothing",
+			count:  countShopPurchases,
+			now:    bigHuntNow,
+			before: &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5, LatestBoughtCountChangedDatetime: bigHuntNow - 24*hour}}},
+			after:  &store.UserState{ShopItems: map[int32]store.UserShopItemState{1: {BoughtCount: 5, LatestBoughtCountChangedDatetime: bigHuntNow - 24*hour}}},
+			want:   0,
+		},
+		{
+			name:   "gacha draws sum the pulls of every banner",
+			count:  countGachaDraws,
+			before: &store.UserState{Gacha: store.GachaState{BannerStates: map[int32]store.GachaBannerState{1: {DrawCount: 10}}}},
+			after:  &store.UserState{Gacha: store.GachaState{BannerStates: map[int32]store.GachaBannerState{1: {DrawCount: 20}, 2: {DrawCount: 1}}}},
+			want:   11,
+		},
+		{
+			name:   "gacha draws are limited to the target banners",
+			count:  countGachaDraws,
+			target: &target{Ids: []int32{2}},
+			before: &store.UserState{Gacha: store.GachaState{BannerStates: map[int32]store.GachaBannerState{1: {DrawCount: 10}}}},
+			after:  &store.UserState{Gacha: store.GachaState{BannerStates: map[int32]store.GachaBannerState{1: {DrawCount: 20}, 2: {DrawCount: 1}}}},
+			want:   1,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.count(newUpdateView(tt.before, tt.after, catalog), tt.target); got != tt.want {
+			if got := tt.count(newUpdateView(tt.before, tt.after, catalog, tt.now), tt.target); got != tt.want {
 				t.Fatalf("count = %d, want %d", got, tt.want)
 			}
 		})
@@ -179,6 +423,9 @@ func TestApplyModeNext(t *testing.T) {
 		{"set replaces the progress", applySet, 4, 9, 9},
 		{"add grows the progress", applyAdd, 4, 9, 13},
 		{"add does not overflow", applyAdd, 1<<31 - 2, 10, 1<<31 - 1},
+		{"streak adds a win", applyStreak, 4, 1, 5},
+		{"streak resets on a loss", applyStreak, 4, 0, 0},
+		{"streak does not overflow", applyStreak, 1<<31 - 1, 1, 1<<31 - 1},
 	}
 
 	for _, tt := range tests {
@@ -315,5 +562,177 @@ func TestResolveTargetChecksDomain(t *testing.T) {
 				t.Fatalf("resolveTarget ok = %v, want %v", ok, tt.wantOk)
 			}
 		})
+	}
+}
+
+func streakMission(required int32) *Catalog {
+	return &Catalog{missions: []servedMission{{
+		id:            1,
+		conditionType: model.MissionClearConditionTypePvpFinishByWinStreakCount,
+		required:      required,
+		endMillis:     1 << 60,
+		source:        conditionSources[model.MissionClearConditionTypePvpFinishByWinStreakCount],
+	}}}
+}
+
+func pvpState(row *store.UserMissionState, streak int32, updatedAt int64) *store.UserState {
+	user := &store.UserState{
+		PvpStatus: store.PvpStatusState{WinStreakCount: streak, WinStreakCountUpdateDatetime: updatedAt},
+		Missions:  map[int32]store.UserMissionState{},
+	}
+	if row != nil {
+		user.Missions[1] = *row
+	}
+
+	return user
+}
+
+func TestEvaluateStreakMode(t *testing.T) {
+	now := time.UnixMilli(1000)
+	inProgress := int32(model.MissionProgressStatusTypeInProgress)
+	clear := int32(model.MissionProgressStatusTypeClear)
+
+	tests := []struct {
+		name         string
+		required     int32
+		row          *store.UserMissionState
+		afterStreak  int32
+		afterUpdated int64
+		want         store.UserMissionState
+	}{
+		{
+			name:         "a win in the row creation update counts",
+			required:     3,
+			afterStreak:  7,
+			afterUpdated: 20,
+			want:         store.UserMissionState{MissionId: 1, StartDatetime: 1000, MissionProgressStatusType: inProgress, ProgressValue: 1, LatestVersion: 1000},
+		},
+		{
+			name:         "a win adds one to the run",
+			required:     5,
+			row:          &store.UserMissionState{MissionId: 1, MissionProgressStatusType: inProgress, ProgressValue: 2, LatestVersion: 5},
+			afterStreak:  9,
+			afterUpdated: 20,
+			want:         store.UserMissionState{MissionId: 1, MissionProgressStatusType: inProgress, ProgressValue: 3, LatestVersion: 1000},
+		},
+		{
+			name:         "a loss sets the run back to zero",
+			required:     5,
+			row:          &store.UserMissionState{MissionId: 1, MissionProgressStatusType: inProgress, ProgressValue: 4, LatestVersion: 5},
+			afterStreak:  0,
+			afterUpdated: 20,
+			want:         store.UserMissionState{MissionId: 1, MissionProgressStatusType: inProgress, LatestVersion: 1000},
+		},
+		{
+			name:         "a loss in the row creation update leaves zero",
+			required:     5,
+			afterStreak:  0,
+			afterUpdated: 20,
+			want:         store.UserMissionState{MissionId: 1, StartDatetime: 1000, MissionProgressStatusType: inProgress, LatestVersion: 1000},
+		},
+		{
+			name:         "the winning match that reaches the goal clears",
+			required:     3,
+			row:          &store.UserMissionState{MissionId: 1, MissionProgressStatusType: inProgress, ProgressValue: 2, LatestVersion: 5},
+			afterStreak:  3,
+			afterUpdated: 20,
+			want:         store.UserMissionState{MissionId: 1, MissionProgressStatusType: clear, ProgressValue: 3, ClearDatetime: 1000, LatestVersion: 1000},
+		},
+		{
+			name:         "a completed mission stays completed after a loss",
+			required:     3,
+			row:          &store.UserMissionState{MissionId: 1, MissionProgressStatusType: clear, ProgressValue: 3, ClearDatetime: 7, LatestVersion: 7},
+			afterStreak:  0,
+			afterUpdated: 20,
+			want:         store.UserMissionState{MissionId: 1, MissionProgressStatusType: clear, ProgressValue: 3, ClearDatetime: 7, LatestVersion: 7},
+		},
+		{
+			name:         "no concluded match leaves the run untouched",
+			required:     5,
+			row:          &store.UserMissionState{MissionId: 1, MissionProgressStatusType: inProgress, ProgressValue: 4, LatestVersion: 5},
+			afterStreak:  0,
+			afterUpdated: 10,
+			want:         store.UserMissionState{MissionId: 1, MissionProgressStatusType: inProgress, ProgressValue: 4, LatestVersion: 5},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := pvpState(tt.row, 0, 10)
+			after := pvpState(tt.row, tt.afterStreak, tt.afterUpdated)
+
+			streakMission(tt.required).Evaluate(before, after, now)
+
+			if got := after.Missions[1]; got != tt.want {
+				t.Fatalf("row = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReadFavoriteCostumeSet(t *testing.T) {
+	tests := []struct {
+		name      string
+		costumeId int32
+		want      int32
+	}{
+		{"no favourite reads zero", 0, 0},
+		{"a favourite reads one", 5, 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user := &store.UserState{Profile: store.UserProfileState{FavoriteCostumeId: tt.costumeId}}
+
+			if got := readFavoriteCostumeSet(newUpdateView(user, user, &Catalog{}, 0), nil); got != tt.want {
+				t.Fatalf("read = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveGachaIds(t *testing.T) {
+	resolved := &targets{OptionGroups: map[string]target{
+		"1:1": {Domain: model.MissionTargetDomainGacha, LabelType: model.GachaLabelChapter},
+		"1:2": {Domain: model.MissionTargetDomainGacha, AutoResetType: model.AutoResetTypeDaily},
+		"1:3": {Domain: model.MissionTargetDomainQuest, Ids: []int32{9}},
+		"1:4": {Domain: model.MissionTargetDomainGacha, LabelType: model.GachaLabelRecycle},
+	}}
+	entries := []store.GachaCatalogEntry{
+		{GachaId: 10, GachaLabelType: model.GachaLabelChapter},
+		{GachaId: 11, GachaLabelType: model.GachaLabelPremium, GachaAutoResetType: int32(model.AutoResetTypeDaily)},
+		{GachaId: 12, GachaLabelType: model.GachaLabelPremium},
+	}
+
+	resolved.resolveGachaIds(entries)
+
+	if got := resolved.OptionGroups["1:1"].Ids; len(got) != 1 || got[0] != 10 {
+		t.Fatalf("label group ids = %v, want [10]", got)
+	}
+	if got := resolved.OptionGroups["1:2"].Ids; len(got) != 1 || got[0] != 11 {
+		t.Fatalf("reset group ids = %v, want [11]", got)
+	}
+	if got := resolved.OptionGroups["1:3"].Ids; len(got) != 1 || got[0] != 9 {
+		t.Fatalf("other domain ids = %v, want [9]", got)
+	}
+	if _, kept := resolved.OptionGroups["1:4"]; kept {
+		t.Fatal("a group without gacha ids must not stay resolvable")
+	}
+}
+
+func TestResolveShopItemIds(t *testing.T) {
+	resolved := &targets{OptionGroups: map[string]target{
+		"1:1": {Domain: model.MissionTargetDomainShop, Ids: []int32{5, 6}},
+		"1:2": {Domain: model.MissionTargetDomainShop, Ids: []int32{8}},
+	}}
+
+	resolved.resolveShopItemIds(map[int32][]int32{5: {100, 101}, 6: {200}, 7: {300}})
+
+	got := resolved.OptionGroups["1:1"].Ids
+	if len(got) != 3 || got[0] != 100 || got[1] != 101 || got[2] != 200 {
+		t.Fatalf("shop item ids = %v, want [100 101 200]", got)
+	}
+	if _, kept := resolved.OptionGroups["1:2"]; kept {
+		t.Fatal("a shop without items must not stay resolvable")
 	}
 }

@@ -48,3 +48,29 @@ func TestShopRefreshGemPrice(t *testing.T) {
 		}
 	}
 }
+
+func TestShopLimitedStockExpired(t *testing.T) {
+	now := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC).UnixMilli()
+	dayStart := time.Date(2026, 5, 20, 8, 0, 0, 0, time.UTC).UnixMilli()
+	daily := ShopLimitedStock{ResetType: model.AutoResetTypeDaily, ResetPeriod: 1}
+
+	tests := []struct {
+		name    string
+		stock   ShopLimitedStock
+		bought  int32
+		changed int64
+		want    bool
+	}{
+		{"changed before the boundary", daily, 3, dayStart - 1, true},
+		{"changed at the boundary", daily, 3, dayStart, false},
+		{"nothing bought", daily, 0, dayStart - 1, false},
+		{"no stated boundary", ShopLimitedStock{ResetType: model.AutoResetTypeNone}, 3, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.stock.Expired(tt.bought, tt.changed, now); got != tt.want {
+				t.Errorf("Expired = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
