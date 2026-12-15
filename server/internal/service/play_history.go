@@ -45,23 +45,13 @@ func (s *UserServiceServer) playHistoryCount(userId int64, user store.UserState,
 	case model.PlayHistoryTypeBestArenaWinStreak:
 		return int64(user.PvpStatus.BestWinStreakCount), nil
 	case model.PlayHistoryTypeCharacterTypes:
-		costumeIds := make(map[int32]struct{}, len(user.Costumes))
-		for _, costume := range user.Costumes {
-			costumeIds[costume.CostumeId] = struct{}{}
-		}
-
-		return int64(len(costumeIds)), nil
+		return int64(store.CountLibrary(&user).Characters), nil
 	case model.PlayHistoryTypeWeaponTypes:
-		return int64(len(user.WeaponNotes)), nil
+		return int64(store.CountLibrary(&user).Weapons), nil
 	case model.PlayHistoryTypeCompanionTypes:
-		companionIds := make(map[int32]struct{}, len(user.Companions))
-		for _, companion := range user.Companions {
-			companionIds[companion.CompanionId] = struct{}{}
-		}
-
-		return int64(len(companionIds)), nil
+		return int64(store.CountLibrary(&user).Companions), nil
 	case model.PlayHistoryTypeMemoirTypes:
-		return int64(len(user.PartsGroupNotes)), nil
+		return int64(store.CountLibrary(&user).Memoirs), nil
 	case model.PlayHistoryTypeDaysLoggedIn:
 		return int64(user.Login.TotalLoginCount), nil
 	case model.PlayHistoryTypeArenaMatches:
@@ -87,21 +77,61 @@ func summonsDrawn(user store.UserState, entries []store.GachaCatalogEntry, label
 	return drawn
 }
 
-func addWalkedDistance(user *store.UserState, cage *pb.CageMeasurableValues, nowMillis int64) {
+func addCageValues(user *store.UserState, cage *pb.CageMeasurableValues, nowMillis int64) {
 	if meters := cage.GetRunningDistanceMeters(); meters > 0 {
 		store.AddPlayHistory(user, model.PlayHistoryTypeDistanceWalked, int64(meters), nowMillis)
 	}
+	if taps := cage.GetMamaTappedCount(); taps > 0 {
+		store.AddPlayHistory(user, model.PlayHistoryTypeMamaTaps, int64(taps), nowMillis)
+	}
 }
 
-func recordWalkedDistance(users store.UserRepository, userId int64, cage *pb.CageMeasurableValues) error {
-	if cage.GetRunningDistanceMeters() <= 0 {
+func recordCageValues(users store.UserRepository, userId int64, cage *pb.CageMeasurableValues) error {
+	if cage.GetRunningDistanceMeters() <= 0 && cage.GetMamaTappedCount() <= 0 {
 		return nil
 	}
 
 	if _, err := users.UpdateUser(userId, func(user *store.UserState) {
-		addWalkedDistance(user, cage, gametime.NowMillis())
+		addCageValues(user, cage, gametime.NowMillis())
 	}); err != nil {
-		return fmt.Errorf("record walked distance: %w", err)
+		return fmt.Errorf("record cage values: %w", err)
+	}
+
+	return nil
+}
+
+func addPictureBookValues(user *store.UserState, book *pb.PictureBookMeasurableValues, nowMillis int64) {
+	if defeated := book.GetDefeatWizardCount(); defeated > 0 {
+		store.AddPlayHistory(user, model.PlayHistoryTypeWizardsDefeated, int64(defeated), nowMillis)
+	}
+
+	rhythm := book.GetRhythmInteractionMeasurableValues()
+	if questId, started := lastStartedQuestId(user); started && rhythm.GetTapCount() > 0 && rhythm.GetLiveTypeId() > 0 {
+		user.LatestRhythmReport = store.RhythmReport{QuestId: questId, TapCount: rhythm.GetTapCount(), ReportDatetime: nowMillis}
+	}
+}
+
+func lastStartedQuestId(user *store.UserState) (int32, bool) {
+	var latest int64
+	var questId int32
+	for id, quest := range user.Quests {
+		if quest.LatestStartDatetime > latest {
+			latest, questId = quest.LatestStartDatetime, id
+		}
+	}
+
+	return questId, latest > 0
+}
+
+func recordPictureBookValues(users store.UserRepository, userId int64, book *pb.PictureBookMeasurableValues) error {
+	if book.GetDefeatWizardCount() <= 0 && book.GetRhythmInteractionMeasurableValues().GetTapCount() <= 0 {
+		return nil
+	}
+
+	if _, err := users.UpdateUser(userId, func(user *store.UserState) {
+		addPictureBookValues(user, book, gametime.NowMillis())
+	}); err != nil {
+		return fmt.Errorf("record picture book values: %w", err)
 	}
 
 	return nil

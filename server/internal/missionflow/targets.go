@@ -19,6 +19,7 @@ type target struct {
 	BoardGroupIds []int32                   `json:"boardGroupIds"`
 	LabelType     int32                     `json:"labelType"`
 	AutoResetType model.AutoResetType       `json:"autoResetType"`
+	Words         []string                  `json:"words"`
 }
 
 type targets struct {

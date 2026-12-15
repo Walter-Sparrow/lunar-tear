@@ -112,6 +112,9 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		isDryRun := user.BigHuntProgress.IsDryRun
 		engine.HandleBigHuntQuestFinish(user, bhQuest.QuestId, req.IsRetired || isDryRun, false, nowMillis)
+		if req.IsRetired {
+			store.AddPlayHistory(user, model.PlayHistoryTypeQuestBattlesRetired, 1, nowMillis)
+		}
 
 		if req.IsRetired || isDryRun {
 			user.BigHuntProgress = store.BigHuntProgress{LatestVersion: nowMillis}

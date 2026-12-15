@@ -23,7 +23,7 @@ func NewBannerServiceServer(users store.UserRepository, sessions store.SessionRe
 
 func (s *BannerServiceServer) GetMamaBanner(ctx context.Context, req *pb.GetMamaBannerRequest) (*pb.GetMamaBannerResponse, error) {
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	if err := recordWalkedDistance(s.users, userId, req.CageMeasurableValues); err != nil {
+	if err := recordCageValues(s.users, userId, req.CageMeasurableValues); err != nil {
 		return nil, err
 	}
 

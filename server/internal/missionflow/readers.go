@@ -83,6 +83,18 @@ func readFavoriteCostumeSet(v *updateView, _ *target) int32 {
 	return 0
 }
 
+func readLibraryElements(v *updateView, _ *target) int32 {
+	return store.CountLibrary(v.user).Total()
+}
+
+func readTransferCompleted(v *updateView, _ *target) int32 {
+	if v.user.FacebookId != 0 {
+		return 1
+	}
+
+	return 0
+}
+
 func releasedPanels(board store.CharacterBoardState, panelMask [4]uint32) int32 {
 	fields := [4]int32{board.PanelReleaseBit1, board.PanelReleaseBit2, board.PanelReleaseBit3, board.PanelReleaseBit4}
 

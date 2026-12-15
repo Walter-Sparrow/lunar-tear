@@ -162,7 +162,7 @@ func (s *FriendServiceServer) GetFriendList(ctx context.Context, req *pb.GetFrie
 	log.Printf("[FriendService] GetFriendList")
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	if err := recordWalkedDistance(s.users, userId, req.CageMeasurableValues); err != nil {
+	if err := recordCageValues(s.users, userId, req.CageMeasurableValues); err != nil {
 		return nil, err
 	}
 

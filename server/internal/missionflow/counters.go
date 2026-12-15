@@ -32,6 +32,55 @@ func countQuestClears(v *updateView, t *target) int32 {
 	return total
 }
 
+func countBossDefeats(v *updateView, _ *target) int32 {
+	var total int64
+	for questId, quest := range v.user.Quests {
+		total += int64(rise(v.before.Quests[questId].ClearCount, quest.ClearCount)) * int64(v.cat.questBosses[questId])
+	}
+
+	return int32(min(total, int64(math.MaxInt32)))
+}
+
+func countRetiredBattles(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypeQuestBattlesRetired)
+}
+
+func countMamaTaps(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypeMamaTaps)
+}
+
+func countWizardsDefeated(v *updateView, _ *target) int32 {
+	return playHistoryRise(v, model.PlayHistoryTypeWizardsDefeated)
+}
+
+func countKarmaSlotUnlocks(v *updateView, _ *target) int32 {
+	var total int32
+	for key := range v.user.CostumeLotteryEffects {
+		if _, existed := v.before.CostumeLotteryEffects[key]; !existed {
+			total++
+		}
+	}
+
+	return total
+}
+
+func countKarmaDraws(v *updateView, _ *target) int32 {
+	var total int32
+	for key, effect := range v.user.CostumeLotteryEffects {
+		if previous, existed := v.before.CostumeLotteryEffects[key]; existed && previous.OddsNumber == 0 && effect.OddsNumber != 0 {
+			total++
+		}
+	}
+
+	for uuid, pending := range v.user.CostumeLotteryEffectPending {
+		if previous, existed := v.before.CostumeLotteryEffectPending[uuid]; !existed || previous.LatestVersion != pending.LatestVersion {
+			total++
+		}
+	}
+
+	return total
+}
+
 func countQuestStamina(v *updateView, _ *target) int32 {
 	var total int64
 	for questId, quest := range v.user.Quests {

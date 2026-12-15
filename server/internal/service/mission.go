@@ -142,7 +142,10 @@ func (s *MissionServiceServer) UpdateMissionProgress(ctx context.Context, req *p
 	log.Printf("[MissionService] UpdateMissionProgress: cage=%v pictureBook=%v", req.CageMeasurableValues, req.PictureBookMeasurableValues)
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	if err := recordWalkedDistance(s.users, userId, req.CageMeasurableValues); err != nil {
+	if err := recordCageValues(s.users, userId, req.CageMeasurableValues); err != nil {
+		return nil, err
+	}
+	if err := recordPictureBookValues(s.users, userId, req.PictureBookMeasurableValues); err != nil {
 		return nil, err
 	}
 

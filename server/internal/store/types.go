@@ -42,6 +42,7 @@ type UserState struct {
 	LoginBonus              UserLoginBonusState
 	Tutorials               map[int32]TutorialProgressState
 	MainQuest               MainQuestState
+	LatestRhythmReport      RhythmReport
 	EventQuest              EventQuestState
 	ExtraQuest              ExtraQuestState
 	SideStoryQuests         map[int32]SideStoryQuestProgress
@@ -362,6 +363,12 @@ type ExploreScoreState struct {
 	MaxScore               int32
 	MaxScoreUpdateDatetime int64
 	LatestVersion          int64
+}
+
+type RhythmReport struct {
+	QuestId        int32
+	TapCount       int32
+	ReportDatetime int64
 }
 
 type ExploreRun struct {
@@ -781,6 +788,7 @@ type PvpStatusState struct {
 	WinStreakCount                      int32
 	BestWinStreakCount                  int32
 	WinStreakCountUpdateDatetime        int64
+	LatestMatchRank                     int32
 	LatestVersion                       int64
 }
 

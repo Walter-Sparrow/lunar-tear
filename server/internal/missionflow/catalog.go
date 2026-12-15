@@ -46,9 +46,12 @@ type Catalog struct {
 	boardGroupIds map[int32]int32
 	panelMasks    map[int32][4]uint32
 	questStamina  map[int32]int32
+	questBosses   map[int32]int32
 	exploreGroups map[int32]model.ExploreGroup
 	goldItemId    int32
 	shopStock     map[int32]masterdata.ShopLimitedStock
+
+	challengeMissionIds map[int32]struct{}
 }
 
 func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, explore *masterdata.ExploreCatalog, gachaEntries []store.GachaCatalogEntry, goldItemId int32) (*Catalog, error) {
@@ -100,6 +103,11 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		return nil, err
 	}
 
+	questBosses, err := loadBossCounts(quests)
+	if err != nil {
+		return nil, err
+	}
+
 	catalog := &Catalog{
 		timings:       make(map[int32]timing, len(missions)),
 		passes:        passes,
@@ -109,9 +117,12 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		boardGroupIds: make(map[int32]int32, len(boards.BoardById)),
 		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
 		questStamina:  make(map[int32]int32, len(quests.QuestById)),
+		questBosses:   questBosses,
 		exploreGroups: explore.GroupByExplore,
 		goldItemId:    goldItemId,
 		shopStock:     make(map[int32]masterdata.ShopLimitedStock, len(shop.Items)),
+
+		challengeMissionIds: make(map[int32]struct{}),
 	}
 
 	for shopItemId, item := range shop.Items {
@@ -156,6 +167,9 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 
 	for _, row := range missions {
 		catalog.rewardIds[row.MissionId] = row.MissionRewardId
+		if categoryByGroup[row.MissionGroupId] == model.MissionCategoryTypeChallenge && model.MissionClearConditionType(row.MissionClearConditionType) != model.MissionClearConditionTypeMissionClearByCount {
+			catalog.challengeMissionIds[row.MissionId] = struct{}{}
+		}
 		if term, ok := termById[row.MissionTermId]; ok {
 			catalog.timings[row.MissionId] = newTiming(categoryByGroup[row.MissionGroupId], term.StartDatetime)
 		}

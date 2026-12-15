@@ -60,6 +60,9 @@ func (s *QuestServiceServer) FinishEventQuest(ctx context.Context, req *pb.Finis
 		if req.IsAnnihilated {
 			store.AddPlayHistory(user, model.PlayHistoryTypePartyEliminated, 1, nowMillis)
 		}
+		if req.IsRetired {
+			store.AddPlayHistory(user, model.PlayHistoryTypeQuestBattlesRetired, 1, nowMillis)
+		}
 	})
 	if err != nil {
 		return nil, fmt.Errorf("quest finish event quest: %w", err)

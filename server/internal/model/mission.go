@@ -103,6 +103,7 @@ const (
 	MissionTargetDomainGacha       MissionTargetDomain = "gacha"
 	MissionTargetDomainExplore     MissionTargetDomain = "explore"
 	MissionTargetDomainBigHuntBoss MissionTargetDomain = "bigHuntBoss"
+	MissionTargetDomainMessageWord MissionTargetDomain = "messageWord"
 )
 
 type MissionUnlockConditionType int32

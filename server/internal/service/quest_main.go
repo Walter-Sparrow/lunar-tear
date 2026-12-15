@@ -88,7 +88,7 @@ func (s *QuestServiceServer) StartMainQuest(ctx context.Context, req *pb.StartMa
 			engine.HandleQuestStart(user, req.QuestId, req.IsBattleOnly, req.IsMainFlow, req.UserDeckNumber, nowMillis)
 		}
 		startAutoOrbit(user, model.QuestTypeMain, 0, req.QuestId, req.MaxAutoOrbitCount, nowMillis)
-		addWalkedDistance(user, req.CageMeasurableValues, nowMillis)
+		addCageValues(user, req.CageMeasurableValues, nowMillis)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("quest start main quest: %w", err)
@@ -160,6 +160,9 @@ func (s *QuestServiceServer) FinishMainQuest(ctx context.Context, req *pb.Finish
 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeMain, 0, req.QuestId, nowMillis, outcome.DropRewards)
 		if req.IsAnnihilated {
 			store.AddPlayHistory(user, model.PlayHistoryTypePartyEliminated, 1, nowMillis)
+		}
+		if req.IsRetired {
+			store.AddPlayHistory(user, model.PlayHistoryTypeQuestBattlesRetired, 1, nowMillis)
 		}
 	})
 	if err != nil {

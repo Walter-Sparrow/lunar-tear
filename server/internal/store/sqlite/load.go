@@ -150,7 +150,8 @@ func load1to1(l *userLoader, u *store.UserState) {
 		saved_ctx_active, saved_ctx_current_quest_scene_id, saved_ctx_head_quest_scene_id,
 		saved_ctx_current_main_quest_route_id, saved_ctx_main_quest_season_id,
 		saved_ctx_is_reached_last_quest_scene, saved_ctx_portal_cage_in_progress, saved_ctx_current_quest_flow_type,
-		replay_flow_current_quest_scene_id, replay_flow_head_quest_scene_id
+		replay_flow_current_quest_scene_id, replay_flow_head_quest_scene_id,
+		latest_rhythm_quest_id, latest_rhythm_tap_count, latest_rhythm_report_datetime
 		FROM user_main_quest WHERE user_id=?`,
 		&u.MainQuest.CurrentQuestFlowType, &u.MainQuest.CurrentMainQuestRouteId, &u.MainQuest.CurrentQuestSceneId,
 		&u.MainQuest.HeadQuestSceneId, &b, &u.MainQuest.ProgressQuestSceneId, &u.MainQuest.ProgressHeadQuestSceneId,
@@ -158,7 +159,8 @@ func load1to1(l *userLoader, u *store.UserState) {
 		&ctxActive, &u.MainQuest.SavedContext.CurrentQuestSceneId, &u.MainQuest.SavedContext.HeadQuestSceneId,
 		&u.MainQuest.SavedContext.CurrentMainQuestRouteId, &u.MainQuest.SavedContext.MainQuestSeasonId,
 		&ctxIsLast, &ctxCage, &u.MainQuest.SavedContext.CurrentQuestFlowType,
-		&u.MainQuest.ReplayFlowCurrentQuestSceneId, &u.MainQuest.ReplayFlowHeadQuestSceneId)
+		&u.MainQuest.ReplayFlowCurrentQuestSceneId, &u.MainQuest.ReplayFlowHeadQuestSceneId,
+		&u.LatestRhythmReport.QuestId, &u.LatestRhythmReport.TapCount, &u.LatestRhythmReport.ReportDatetime)
 	u.MainQuest.IsReachedLastQuestScene = b != 0
 	u.MainQuest.SavedContext.Active = ctxActive != 0
 	u.MainQuest.SavedContext.IsReachedLastQuestScene = ctxIsLast != 0
@@ -242,11 +244,11 @@ func load1to1(l *userLoader, u *store.UserState) {
 		}
 	}
 
-	l.one("user_pvp_status", `SELECT stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, best_win_streak_count, win_streak_count_update_datetime, latest_version
+	l.one("user_pvp_status", `SELECT stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, best_win_streak_count, win_streak_count_update_datetime, latest_match_rank, latest_version
 		FROM user_pvp_status WHERE user_id=?`,
 		&u.PvpStatus.StaminaMilliValue, &u.PvpStatus.StaminaUpdateDatetime,
 		&u.PvpStatus.LatestRewardReceivePvpSeasonId, &u.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
-		&u.PvpStatus.WinStreakCount, &u.PvpStatus.BestWinStreakCount, &u.PvpStatus.WinStreakCountUpdateDatetime, &u.PvpStatus.LatestVersion)
+		&u.PvpStatus.WinStreakCount, &u.PvpStatus.BestWinStreakCount, &u.PvpStatus.WinStreakCountUpdateDatetime, &u.PvpStatus.LatestMatchRank, &u.PvpStatus.LatestVersion)
 
 	l.one("user_pvp_defense_deck", `SELECT user_deck_number, latest_version FROM user_pvp_defense_deck WHERE user_id=?`,
 		&u.PvpDefenseDeck.UserDeckNumber, &u.PvpDefenseDeck.LatestVersion)

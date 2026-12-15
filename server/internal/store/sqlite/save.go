@@ -61,7 +61,7 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		u.LoginBonus.LatestRewardReceiveDatetime, u.LoginBonus.LatestVersion); err != nil {
 		return err
 	}
-	if err := exec(`INSERT INTO user_main_quest (user_id, current_quest_flow_type, current_main_quest_route_id, current_quest_scene_id, head_quest_scene_id, is_reached_last_quest_scene, progress_quest_scene_id, progress_head_quest_scene_id, progress_quest_flow_type, main_quest_season_id, latest_version, saved_ctx_active, saved_ctx_current_quest_scene_id, saved_ctx_head_quest_scene_id, saved_ctx_current_main_quest_route_id, saved_ctx_main_quest_season_id, saved_ctx_is_reached_last_quest_scene, saved_ctx_portal_cage_in_progress, saved_ctx_current_quest_flow_type, replay_flow_current_quest_scene_id, replay_flow_head_quest_scene_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	if err := exec(`INSERT INTO user_main_quest (user_id, current_quest_flow_type, current_main_quest_route_id, current_quest_scene_id, head_quest_scene_id, is_reached_last_quest_scene, progress_quest_scene_id, progress_head_quest_scene_id, progress_quest_flow_type, main_quest_season_id, latest_version, saved_ctx_active, saved_ctx_current_quest_scene_id, saved_ctx_head_quest_scene_id, saved_ctx_current_main_quest_route_id, saved_ctx_main_quest_season_id, saved_ctx_is_reached_last_quest_scene, saved_ctx_portal_cage_in_progress, saved_ctx_current_quest_flow_type, replay_flow_current_quest_scene_id, replay_flow_head_quest_scene_id, latest_rhythm_quest_id, latest_rhythm_tap_count, latest_rhythm_report_datetime) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		uid, u.MainQuest.CurrentQuestFlowType, u.MainQuest.CurrentMainQuestRouteId, u.MainQuest.CurrentQuestSceneId,
 		u.MainQuest.HeadQuestSceneId, boolToInt(u.MainQuest.IsReachedLastQuestScene), u.MainQuest.ProgressQuestSceneId,
 		u.MainQuest.ProgressHeadQuestSceneId, u.MainQuest.ProgressQuestFlowType, u.MainQuest.MainQuestSeasonId,
@@ -72,7 +72,8 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		boolToInt(u.MainQuest.SavedContext.IsReachedLastQuestScene),
 		boolToInt(u.MainQuest.SavedContext.PortalCageInProgress),
 		u.MainQuest.SavedContext.CurrentQuestFlowType,
-		u.MainQuest.ReplayFlowCurrentQuestSceneId, u.MainQuest.ReplayFlowHeadQuestSceneId); err != nil {
+		u.MainQuest.ReplayFlowCurrentQuestSceneId, u.MainQuest.ReplayFlowHeadQuestSceneId,
+		u.LatestRhythmReport.QuestId, u.LatestRhythmReport.TapCount, u.LatestRhythmReport.ReportDatetime); err != nil {
 		return err
 	}
 	if err := exec(`INSERT INTO user_event_quest (user_id, current_event_quest_chapter_id, current_quest_id, current_quest_scene_id, head_quest_scene_id, latest_version) VALUES (?,?,?,?,?,?)`,
@@ -129,10 +130,10 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		marshalAutoOrbitDrops(u.QuestAutoOrbit.AccumulatedDrops)); err != nil {
 		return err
 	}
-	if err := exec(`INSERT INTO user_pvp_status (user_id, stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, best_win_streak_count, win_streak_count_update_datetime, latest_version) VALUES (?,?,?,?,?,?,?,?,?)`,
+	if err := exec(`INSERT INTO user_pvp_status (user_id, stamina_milli_value, stamina_update_datetime, latest_reward_receive_pvp_season_id, latest_reward_receive_pvp_weekly_version, win_streak_count, best_win_streak_count, win_streak_count_update_datetime, latest_match_rank, latest_version) VALUES (?,?,?,?,?,?,?,?,?,?)`,
 		uid, u.PvpStatus.StaminaMilliValue, u.PvpStatus.StaminaUpdateDatetime,
 		u.PvpStatus.LatestRewardReceivePvpSeasonId, u.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
-		u.PvpStatus.WinStreakCount, u.PvpStatus.BestWinStreakCount, u.PvpStatus.WinStreakCountUpdateDatetime, u.PvpStatus.LatestVersion); err != nil {
+		u.PvpStatus.WinStreakCount, u.PvpStatus.BestWinStreakCount, u.PvpStatus.WinStreakCountUpdateDatetime, u.PvpStatus.LatestMatchRank, u.PvpStatus.LatestVersion); err != nil {
 		return err
 	}
 	if err := exec(`INSERT INTO user_pvp_defense_deck (user_id, user_deck_number, latest_version) VALUES (?,?,?)`,
@@ -679,8 +680,8 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 			return err
 		}
 	}
-	if before.MainQuest != after.MainQuest {
-		if err := exec(`UPDATE user_main_quest SET current_quest_flow_type=?, current_main_quest_route_id=?, current_quest_scene_id=?, head_quest_scene_id=?, is_reached_last_quest_scene=?, progress_quest_scene_id=?, progress_head_quest_scene_id=?, progress_quest_flow_type=?, main_quest_season_id=?, latest_version=?, saved_ctx_active=?, saved_ctx_current_quest_scene_id=?, saved_ctx_head_quest_scene_id=?, saved_ctx_current_main_quest_route_id=?, saved_ctx_main_quest_season_id=?, saved_ctx_is_reached_last_quest_scene=?, saved_ctx_portal_cage_in_progress=?, saved_ctx_current_quest_flow_type=?, replay_flow_current_quest_scene_id=?, replay_flow_head_quest_scene_id=? WHERE user_id=?`,
+	if before.MainQuest != after.MainQuest || before.LatestRhythmReport != after.LatestRhythmReport {
+		if err := exec(`UPDATE user_main_quest SET current_quest_flow_type=?, current_main_quest_route_id=?, current_quest_scene_id=?, head_quest_scene_id=?, is_reached_last_quest_scene=?, progress_quest_scene_id=?, progress_head_quest_scene_id=?, progress_quest_flow_type=?, main_quest_season_id=?, latest_version=?, saved_ctx_active=?, saved_ctx_current_quest_scene_id=?, saved_ctx_head_quest_scene_id=?, saved_ctx_current_main_quest_route_id=?, saved_ctx_main_quest_season_id=?, saved_ctx_is_reached_last_quest_scene=?, saved_ctx_portal_cage_in_progress=?, saved_ctx_current_quest_flow_type=?, replay_flow_current_quest_scene_id=?, replay_flow_head_quest_scene_id=?, latest_rhythm_quest_id=?, latest_rhythm_tap_count=?, latest_rhythm_report_datetime=? WHERE user_id=?`,
 			after.MainQuest.CurrentQuestFlowType, after.MainQuest.CurrentMainQuestRouteId, after.MainQuest.CurrentQuestSceneId,
 			after.MainQuest.HeadQuestSceneId, boolToInt(after.MainQuest.IsReachedLastQuestScene), after.MainQuest.ProgressQuestSceneId,
 			after.MainQuest.ProgressHeadQuestSceneId, after.MainQuest.ProgressQuestFlowType, after.MainQuest.MainQuestSeasonId,
@@ -691,7 +692,8 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 			boolToInt(after.MainQuest.SavedContext.IsReachedLastQuestScene),
 			boolToInt(after.MainQuest.SavedContext.PortalCageInProgress),
 			after.MainQuest.SavedContext.CurrentQuestFlowType,
-			after.MainQuest.ReplayFlowCurrentQuestSceneId, after.MainQuest.ReplayFlowHeadQuestSceneId, uid); err != nil {
+			after.MainQuest.ReplayFlowCurrentQuestSceneId, after.MainQuest.ReplayFlowHeadQuestSceneId,
+			after.LatestRhythmReport.QuestId, after.LatestRhythmReport.TapCount, after.LatestRhythmReport.ReportDatetime, uid); err != nil {
 			return err
 		}
 	}
@@ -768,10 +770,10 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 		}
 	}
 	if before.PvpStatus != after.PvpStatus {
-		if err := exec(`UPDATE user_pvp_status SET stamina_milli_value=?, stamina_update_datetime=?, latest_reward_receive_pvp_season_id=?, latest_reward_receive_pvp_weekly_version=?, win_streak_count=?, best_win_streak_count=?, win_streak_count_update_datetime=?, latest_version=? WHERE user_id=?`,
+		if err := exec(`UPDATE user_pvp_status SET stamina_milli_value=?, stamina_update_datetime=?, latest_reward_receive_pvp_season_id=?, latest_reward_receive_pvp_weekly_version=?, win_streak_count=?, best_win_streak_count=?, win_streak_count_update_datetime=?, latest_match_rank=?, latest_version=? WHERE user_id=?`,
 			after.PvpStatus.StaminaMilliValue, after.PvpStatus.StaminaUpdateDatetime,
 			after.PvpStatus.LatestRewardReceivePvpSeasonId, after.PvpStatus.LatestRewardReceivePvpWeeklyVersion,
-			after.PvpStatus.WinStreakCount, after.PvpStatus.BestWinStreakCount, after.PvpStatus.WinStreakCountUpdateDatetime, after.PvpStatus.LatestVersion, uid); err != nil {
+			after.PvpStatus.WinStreakCount, after.PvpStatus.BestWinStreakCount, after.PvpStatus.WinStreakCountUpdateDatetime, after.PvpStatus.LatestMatchRank, after.PvpStatus.LatestVersion, uid); err != nil {
 			return err
 		}
 	}

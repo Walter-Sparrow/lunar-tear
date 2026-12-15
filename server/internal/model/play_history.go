@@ -28,6 +28,9 @@ const (
 	PlayHistoryTypeCompanionsEnhanced  PlayHistoryType = 27
 	PlayHistoryTypeMemoirsEnhanced     PlayHistoryType = 28
 	PlayHistoryTypeCheersSent          PlayHistoryType = 100
+	PlayHistoryTypeQuestBattlesRetired PlayHistoryType = 101
+	PlayHistoryTypeMamaTaps            PlayHistoryType = 102
+	PlayHistoryTypeWizardsDefeated     PlayHistoryType = 103
 )
 
 type PlayHistoryCategory int32
