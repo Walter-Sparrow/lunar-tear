@@ -329,5 +329,18 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(records...)
 		return s
 	})
-	registerStatic("IUserEventQuestDailyGroupCompleteReward")
+	register("IUserEventQuestDailyGroupCompleteReward", func(user store.UserState) string {
+		if user.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId == 0 {
+			return "[]"
+		}
+
+		s, _ := utils.EncodeJSONMaps(map[string]any{
+			"userId": user.UserId,
+			"lastRewardReceiveEventQuestDailyGroupId": user.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId,
+			"lastRewardReceiveDatetime":               user.DailyGroupReward.LastRewardReceiveDatetime,
+			"latestVersion":                           user.DailyGroupReward.LatestVersion,
+		})
+
+		return s
+	})
 }

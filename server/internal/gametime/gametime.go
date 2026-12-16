@@ -21,6 +21,11 @@ func StartOfDayMillisAt(millis int64) int64 {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Add(clientDayStartUTC).UnixMilli()
 }
 
+// The client's base time zone is 8h behind UTC; the day boundary sits at its midnight.
+func BaseTime(millis int64) time.Time {
+	return time.UnixMilli(millis).UTC().Add(-clientDayStartUTC)
+}
+
 func StartOfMonthMillisAt(millis int64) int64 {
 	t := time.UnixMilli(millis).UTC().Add(-clientDayStartUTC)
 	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC).Add(clientDayStartUTC).UnixMilli()

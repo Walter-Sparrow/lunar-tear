@@ -164,6 +164,12 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 			return err
 		}
 	}
+	if u.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId != 0 {
+		if err := exec(`INSERT INTO user_event_quest_daily_group_reward (user_id, last_reward_receive_event_quest_daily_group_id, last_reward_receive_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, u.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId, u.DailyGroupReward.LastRewardReceiveDatetime, u.DailyGroupReward.LatestVersion); err != nil {
+			return err
+		}
+	}
 
 	var obtainItemId, obtainCount sql.NullInt64
 	if u.Gacha.ConvertedGachaMedal.ObtainPossession != nil {
@@ -805,6 +811,12 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 	if before.BeginnerCampaign != after.BeginnerCampaign {
 		if err := exec(`INSERT OR REPLACE INTO user_beginner_campaign (user_id, beginner_campaign_id, campaign_register_datetime, latest_version) VALUES (?,?,?,?)`,
 			uid, after.BeginnerCampaign.BeginnerCampaignId, after.BeginnerCampaign.CampaignRegisterDatetime, after.BeginnerCampaign.LatestVersion); err != nil {
+			return err
+		}
+	}
+	if before.DailyGroupReward != after.DailyGroupReward {
+		if err := exec(`INSERT OR REPLACE INTO user_event_quest_daily_group_reward (user_id, last_reward_receive_event_quest_daily_group_id, last_reward_receive_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, after.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId, after.DailyGroupReward.LastRewardReceiveDatetime, after.DailyGroupReward.LatestVersion); err != nil {
 			return err
 		}
 	}

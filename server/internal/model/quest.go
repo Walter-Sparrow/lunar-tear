@@ -231,3 +231,17 @@ const (
 	SideStorySceneShowCostumeAcquisition SideStorySceneIdType = 6
 	SideStoryScenePlayFreeQuest          SideStorySceneIdType = 7
 )
+
+type PortalCageAccessPointType int32
+
+const (
+	PortalCageAccessPointTypeDailyQuest PortalCageAccessPointType = 3
+)
+
+type PortalCageGatePosition int32
+
+const (
+	PortalCageGatePositionDailyQuest PortalCageGatePosition = 4
+)
+
+const LimitDailyQuestClearableCount int32 = 1

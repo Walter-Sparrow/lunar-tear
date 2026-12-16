@@ -135,6 +135,8 @@ type UserState struct {
 	BeginnerCampaign BeginnerCampaignState
 	ComebackCampaign ComebackCampaignState
 
+	DailyGroupReward DailyGroupRewardState
+
 	PvpStatus        PvpStatusState
 	PvpDefenseDeck   PvpDefenseDeckState
 	PvpWeeklyResults map[int64]PvpWeeklyResultState
@@ -1160,6 +1162,13 @@ type ComebackCampaignState struct {
 	ComebackCampaignId int32
 	ComebackDatetime   int64
 	LatestVersion      int64
+}
+
+// A user has a row only after the first claim: a group id of 0 means none.
+type DailyGroupRewardState struct {
+	LastRewardReceiveEventQuestDailyGroupId int32
+	LastRewardReceiveDatetime               int64
+	LatestVersion                           int64
 }
 
 type UserShopReplaceableState struct {

@@ -278,6 +278,11 @@ func load1to1(l *userLoader, u *store.UserState) {
 		&u.ComebackCampaign.ComebackCampaignId, &u.ComebackCampaign.ComebackDatetime,
 		&u.ComebackCampaign.LatestVersion)
 
+	l.oneOptional("user_event_quest_daily_group_reward", `SELECT last_reward_receive_event_quest_daily_group_id, last_reward_receive_datetime, latest_version
+		FROM user_event_quest_daily_group_reward WHERE user_id=?`,
+		&u.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId, &u.DailyGroupReward.LastRewardReceiveDatetime,
+		&u.DailyGroupReward.LatestVersion)
+
 	l.one("user_shop_replaceable", `SELECT lineup_update_count, latest_lineup_update_datetime, latest_version
 		FROM user_shop_replaceable WHERE user_id=?`,
 		&u.ShopReplaceable.LineupUpdateCount, &u.ShopReplaceable.LatestLineupUpdateDatetime,

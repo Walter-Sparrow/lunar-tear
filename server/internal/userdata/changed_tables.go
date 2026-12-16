@@ -92,6 +92,9 @@ func ChangedTables(before, after *store.UserState) []string {
 	if before.ComebackCampaign != after.ComebackCampaign {
 		add("IUserComebackCampaign")
 	}
+	if before.DailyGroupReward != after.DailyGroupReward {
+		add("IUserEventQuestDailyGroupCompleteReward")
+	}
 	if before.Explore != after.Explore {
 		add("IUserExplore")
 	}
@@ -529,7 +532,7 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "bigHuntWeeklyVersion"}
 	case "IUserDeckTypeNote":
 		return []string{"userId", "deckType"}
-	case "IUserQuestAutoOrbit":
+	case "IUserQuestAutoOrbit", "IUserEventQuestDailyGroupCompleteReward":
 		return []string{"userId"}
 	case "IUserBeginnerCampaign", "IUserComebackCampaign":
 		return []string{"userId"}

@@ -54,6 +54,7 @@ type QuestCatalog struct {
 	DungeonFloorByQuestId              map[int32]int32
 	QuestBonus                         *QuestBonusCatalog
 	GuerrillaFreeOpens                 []EntityMEventQuestGuerrillaFreeOpen
+	DailyQuests                        *DailyQuestCatalog
 
 	UserExpThresholds       []int32
 	CharacterExpThresholds  []int32
@@ -712,8 +713,14 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		return nil, fmt.Errorf("load guerrilla free open table: %w", err)
 	}
 
+	dailyQuests, err := loadDailyQuestCatalog()
+	if err != nil {
+		return nil, err
+	}
+
 	return &QuestCatalog{
 		GuerrillaFreeOpens:                 guerrillaFreeOpens,
+		DailyQuests:                        dailyQuests,
 		SceneById:                          sceneById,
 		MissionById:                        missionById,
 		QuestById:                          questById,
