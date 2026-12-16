@@ -693,15 +693,7 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	for _, rd := range rentalDecks {
 		rentalBattleGroups[rd.BattleGroupId] = true
 	}
-	rentalQuestIds := make(map[int32]bool)
-	for questId := range questById {
-		for _, sceneId := range sceneIdsByQuestId[questId] {
-			if groupId, ok := battleGroupBySceneId[sceneId]; ok && rentalBattleGroups[groupId] {
-				rentalQuestIds[questId] = true
-				break
-			}
-		}
-	}
+	rentalQuestIds := rentalQuestIdsByFirstFieldScene(scenes, battleGroupBySceneId, rentalBattleGroups)
 
 	questBonus, err := loadQuestBonusCatalog()
 	if err != nil {
@@ -825,4 +817,27 @@ func (c *QuestCatalog) GuerrillaFreeOpenAt(nowMillis int64) (EntityMEventQuestGu
 	}
 
 	return EntityMEventQuestGuerrillaFreeOpen{}, false
+}
+
+// The client's IsRentalDeck looks only at the quest's first field scene (lowest scene id); a later battle with an NPC deck does not lock the deck screen.
+func rentalQuestIdsByFirstFieldScene(scenes []EntityMQuestScene, battleGroupBySceneId map[int32]int32, rentalBattleGroups map[int32]bool) map[int32]bool {
+	firstFieldSceneId := make(map[int32]int32)
+	for _, scene := range scenes {
+		if model.QuestSceneType(scene.QuestSceneType) != model.QuestSceneTypeField {
+			continue
+		}
+
+		if first, ok := firstFieldSceneId[scene.QuestId]; !ok || scene.QuestSceneId < first {
+			firstFieldSceneId[scene.QuestId] = scene.QuestSceneId
+		}
+	}
+
+	rentalQuestIds := make(map[int32]bool)
+	for questId, sceneId := range firstFieldSceneId {
+		if groupId, ok := battleGroupBySceneId[sceneId]; ok && rentalBattleGroups[groupId] {
+			rentalQuestIds[questId] = true
+		}
+	}
+
+	return rentalQuestIds
 }
