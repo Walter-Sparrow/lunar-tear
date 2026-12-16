@@ -103,6 +103,7 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeMissionClearForAllDailyBySubCategoryId: {obtainFor: observeDailiesCleared, mode: applySet},
 	model.MissionClearConditionTypeMissionClearByCount:                    {obtainFor: observeChallengesCleared, mode: applySet},
 	model.MissionClearConditionTypePvpRank:                                {obtainFor: observePvpRank, mode: applySet},
+	model.MissionClearConditionTypePossessionComplete:                     {obtainFor: observePossessionsOwned, mode: applySet},
 
 	model.MissionClearConditionTypePvpFinishByWinStreakCount:           {obtain: observePvpStreakStep, mode: applyStreak},
 	model.MissionClearConditionTypePvpFinishByWinStreakCountFromUnlock: {obtain: observePvpStreakStep, mode: applyStreak},

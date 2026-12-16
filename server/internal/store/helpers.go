@@ -102,9 +102,28 @@ func HasPossession(user *UserState, possessionType model.PossessionType, possess
 		return user.Gem.PaidGem >= count
 	case model.PossessionTypeFreeGem:
 		return user.Gem.FreeGem >= count
+	case model.PossessionTypeImportantItem:
+		return user.ImportantItems[possessionId] >= count
+	case model.PossessionTypeCostume:
+		return ownedCount(user.Costumes, func(row CostumeState) bool { return row.CostumeId == possessionId }) >= count
+	case model.PossessionTypeWeapon:
+		return ownedCount(user.Weapons, func(row WeaponState) bool { return row.WeaponId == possessionId }) >= count
+	case model.PossessionTypeCompanion:
+		return ownedCount(user.Companions, func(row CompanionState) bool { return row.CompanionId == possessionId }) >= count
 	}
 
 	return false
+}
+
+func ownedCount[V any](rows map[string]V, matches func(V) bool) int32 {
+	var owned int32
+	for _, row := range rows {
+		if matches(row) {
+			owned++
+		}
+	}
+
+	return owned
 }
 
 func DeductPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) error {

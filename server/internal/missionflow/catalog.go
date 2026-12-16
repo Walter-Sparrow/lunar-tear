@@ -20,6 +20,11 @@ type groupTerm struct {
 	termId  int32
 }
 
+type possession struct {
+	possessionType model.PossessionType
+	possessionId   int32
+}
+
 type servedMission struct {
 	id            int32
 	groupId       int32
@@ -33,6 +38,7 @@ type servedMission struct {
 	unlock        unlock
 	target        *target
 	source        conditionSource
+	possessions   []possession
 }
 
 type Catalog struct {
@@ -84,6 +90,11 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 	rewards, err := utils.ReadTable[masterdata.EntityMMissionReward]("m_mission_reward")
 	if err != nil {
 		return nil, fmt.Errorf("load mission reward table: %w", err)
+	}
+
+	completeRows, err := utils.ReadTable[masterdata.EntityMCompleteMissionGroup]("m_complete_mission_group")
+	if err != nil {
+		return nil, fmt.Errorf("load complete mission group table: %w", err)
 	}
 
 	resolved, err := loadTargets()
@@ -181,6 +192,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		}
 	}
 
+	possessionsByMission := groupPossessions(completeRows)
 	hidden := resolved.hiddenMissionIds()
 
 	for _, row := range missions {
@@ -213,6 +225,11 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 			continue
 		}
 
+		missionPossessions := possessionsByMission[row.MissionId]
+		if conditionType == model.MissionClearConditionTypePossessionComplete && len(missionPossessions) == 0 {
+			continue
+		}
+
 		catalog.missions = append(catalog.missions, servedMission{
 			id:            row.MissionId,
 			groupId:       row.MissionGroupId,
@@ -226,6 +243,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 			unlock:        missionUnlock,
 			target:        missionTarget,
 			source:        source,
+			possessions:   missionPossessions,
 		})
 	}
 
@@ -310,6 +328,18 @@ func resolveTarget(row masterdata.EntityMMission, conditionType model.MissionCle
 	}
 
 	return resolvedTarget, true
+}
+
+func groupPossessions(rows []masterdata.EntityMCompleteMissionGroup) map[int32][]possession {
+	byMission := make(map[int32][]possession)
+	for _, row := range rows {
+		byMission[row.MissionId] = append(byMission[row.MissionId], possession{
+			possessionType: model.PossessionType(row.PossessionType),
+			possessionId:   row.PossessionId,
+		})
+	}
+
+	return byMission
 }
 
 func panelMask(panels []masterdata.EntityMCharacterBoardPanel) [4]uint32 {

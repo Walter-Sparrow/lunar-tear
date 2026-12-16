@@ -105,3 +105,14 @@ func releasedPanels(board store.CharacterBoardState, panelMask [4]uint32) int32 
 
 	return int32(count)
 }
+
+func observePossessionsOwned(v *updateView, m *servedMission) (int32, bool) {
+	var owned int32
+	for _, item := range m.possessions {
+		if store.HasPossession(v.user, item.possessionType, item.possessionId, 1) {
+			owned++
+		}
+	}
+
+	return owned, true
+}
