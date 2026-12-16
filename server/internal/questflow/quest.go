@@ -414,6 +414,7 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId int32, que
 	}
 
 	questState := user.Quests[questId]
+	questState.UserDeckNumber = userDeckNumber
 	questState = recordClears(questState, skipCount, nowMillis)
 	user.Quests[questId] = questState
 

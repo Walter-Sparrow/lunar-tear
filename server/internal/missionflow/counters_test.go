@@ -566,7 +566,9 @@ func TestEvaluateAddsCountedDeltas(t *testing.T) {
 func TestResolveTargetChecksDomain(t *testing.T) {
 	resolved := &targets{OptionGroups: map[string]target{
 		"1:5": {Domain: model.MissionTargetDomainQuest, Ids: []int32{9}},
-		"1:6": {Domain: "loadoutCostume", Ids: []int32{9}},
+		"1:6": {Domain: model.MissionTargetDomainLoadoutCostume, Ids: []int32{9}},
+		"1:8": {Domain: model.MissionTargetDomainLoadoutCharacter, Ids: []int32{9}},
+		"1:9": {Domain: model.MissionTargetDomainWeapon, Ids: []int32{9}},
 	}}
 	source := conditionSources[model.MissionClearConditionTypeQuestClearByCount]
 
@@ -577,7 +579,9 @@ func TestResolveTargetChecksDomain(t *testing.T) {
 	}{
 		{"no option group takes every quest", 0, true},
 		{"quest domain is served", 5, true},
-		{"loadout domain is not served", 6, false},
+		{"loadout costume domain is served", 6, true},
+		{"loadout character domain is served", 8, true},
+		{"foreign domain is not served", 9, false},
 		{"unknown group is not served", 7, false},
 	}
 
@@ -762,5 +766,176 @@ func TestResolveShopItemIds(t *testing.T) {
 	}
 	if _, kept := resolved.OptionGroups["1:2"]; kept {
 		t.Fatal("a shop without items must not stay resolvable")
+	}
+}
+
+func loadoutUser(clears map[int32]int32, decks map[int32][3]string) *store.UserState {
+	user := &store.UserState{
+		Quests:         map[int32]store.UserQuestState{},
+		Decks:          map[store.DeckKey]store.DeckState{},
+		DeckCharacters: map[string]store.DeckCharacterState{},
+		Costumes: map[string]store.CostumeState{
+			"uuid-a1": {CostumeId: 11},
+			"uuid-a2": {CostumeId: 12},
+			"uuid-b1": {CostumeId: 21},
+			"uuid-c1": {CostumeId: 31},
+		},
+	}
+
+	for questId, clearCount := range clears {
+		user.Quests[questId] = store.UserQuestState{ClearCount: clearCount, UserDeckNumber: questId}
+	}
+
+	for number, costumeUuids := range decks {
+		var slots [3]string
+		for i, costumeUuid := range costumeUuids {
+			if costumeUuid == "" {
+				continue
+			}
+
+			slots[i] = costumeUuid + "-slot"
+			user.DeckCharacters[slots[i]] = store.DeckCharacterState{UserCostumeUuid: costumeUuid}
+		}
+
+		user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: number}] = store.DeckState{
+			DeckType:                model.DeckTypeQuest,
+			UserDeckNumber:          number,
+			UserDeckCharacterUuid01: slots[0],
+			UserDeckCharacterUuid02: slots[1],
+			UserDeckCharacterUuid03: slots[2],
+		}
+	}
+
+	return user
+}
+
+func TestCountLoadoutClears(t *testing.T) {
+	catalog := &Catalog{costumeChars: map[int32]int32{11: 1, 12: 1, 21: 2, 31: 3}}
+
+	costumeTarget := &target{Domain: model.MissionTargetDomainLoadoutCostume, Ids: []int32{11}}
+	characterTarget := &target{Domain: model.MissionTargetDomainLoadoutCharacter, Ids: []int32{1}}
+
+	tests := []struct {
+		name   string
+		target *target
+		before *store.UserState
+		after  *store.UserState
+		want   int32
+	}{
+		{
+			name:   "costume in the first slot counts",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{1: 0}, map[int32][3]string{1: {"uuid-a1", "uuid-b1", "uuid-c1"}}),
+			after:  loadoutUser(map[int32]int32{1: 2}, map[int32][3]string{1: {"uuid-a1", "uuid-b1", "uuid-c1"}}),
+			want:   2,
+		},
+		{
+			name:   "costume in the second slot counts",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{1: 0}, map[int32][3]string{1: {"uuid-b1", "uuid-a1", ""}}),
+			after:  loadoutUser(map[int32]int32{1: 1}, map[int32][3]string{1: {"uuid-b1", "uuid-a1", ""}}),
+			want:   1,
+		},
+		{
+			name:   "costume in the third slot counts",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{1: 0}, map[int32][3]string{1: {"uuid-b1", "uuid-c1", "uuid-a1"}}),
+			after:  loadoutUser(map[int32]int32{1: 3}, map[int32][3]string{1: {"uuid-b1", "uuid-c1", "uuid-a1"}}),
+			want:   3,
+		},
+		{
+			name:   "another costume of the character does not count for a costume target",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{1: 0}, map[int32][3]string{1: {"uuid-a2", "uuid-b1", ""}}),
+			after:  loadoutUser(map[int32]int32{1: 1}, map[int32][3]string{1: {"uuid-a2", "uuid-b1", ""}}),
+			want:   0,
+		},
+		{
+			name:   "another costume of the character counts for a character target",
+			target: characterTarget,
+			before: loadoutUser(map[int32]int32{1: 0}, map[int32][3]string{1: {"uuid-b1", "uuid-a2", ""}}),
+			after:  loadoutUser(map[int32]int32{1: 1}, map[int32][3]string{1: {"uuid-b1", "uuid-a2", ""}}),
+			want:   1,
+		},
+		{
+			name:   "a deck without the costume counts nothing",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{1: 0}, map[int32][3]string{1: {"uuid-b1", "uuid-c1", ""}}),
+			after:  loadoutUser(map[int32]int32{1: 4}, map[int32][3]string{1: {"uuid-b1", "uuid-c1", ""}}),
+			want:   0,
+		},
+		{
+			name:   "a deck without the character counts nothing",
+			target: characterTarget,
+			before: loadoutUser(map[int32]int32{1: 0}, map[int32][3]string{1: {"uuid-b1", "uuid-c1", ""}}),
+			after:  loadoutUser(map[int32]int32{1: 4}, map[int32][3]string{1: {"uuid-b1", "uuid-c1", ""}}),
+			want:   0,
+		},
+		{
+			name:   "quests cleared with different decks count by their own deck",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{1: 0, 2: 0}, map[int32][3]string{1: {"uuid-a1", "", ""}, 2: {"uuid-b1", "", ""}}),
+			after:  loadoutUser(map[int32]int32{1: 2, 2: 5}, map[int32][3]string{1: {"uuid-a1", "", ""}, 2: {"uuid-b1", "", ""}}),
+			want:   2,
+		},
+		{
+			name:   "an unknown deck number counts nothing",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{9: 0}, map[int32][3]string{1: {"uuid-a1", "", ""}}),
+			after:  loadoutUser(map[int32]int32{9: 3}, map[int32][3]string{1: {"uuid-a1", "", ""}}),
+			want:   0,
+		},
+		{
+			name:   "quests that were not cleared in this update count nothing",
+			target: costumeTarget,
+			before: loadoutUser(map[int32]int32{1: 3}, map[int32][3]string{1: {"uuid-a1", "", ""}}),
+			after:  loadoutUser(map[int32]int32{1: 3}, map[int32][3]string{1: {"uuid-a1", "", ""}}),
+			want:   0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			view := newUpdateView(tt.before, tt.after, catalog, 0)
+			if got := countQuestClears(view, tt.target); got != tt.want {
+				t.Fatalf("count = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestQuestClearSourceAcceptedDomains(t *testing.T) {
+	source := conditionSources[model.MissionClearConditionTypeQuestClearByCount]
+
+	tests := []struct {
+		domain model.MissionTargetDomain
+		want   bool
+	}{
+		{model.MissionTargetDomainQuest, true},
+		{model.MissionTargetDomainLoadoutCostume, true},
+		{model.MissionTargetDomainLoadoutCharacter, true},
+		{model.MissionTargetDomainWeapon, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(string(tt.domain), func(t *testing.T) {
+			if got := source.accepts(tt.domain); got != tt.want {
+				t.Fatalf("accepts = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestQuestClearsKeepQuestDomainAndUntargeted(t *testing.T) {
+	before := loadoutUser(map[int32]int32{1: 0, 2: 0}, map[int32][3]string{})
+	after := loadoutUser(map[int32]int32{1: 2, 2: 3}, map[int32][3]string{})
+	view := newUpdateView(before, after, &Catalog{}, 0)
+
+	if got := countQuestClears(view, nil); got != 5 {
+		t.Fatalf("untargeted = %d, want 5", got)
+	}
+
+	if got := countQuestClears(view, &target{Domain: model.MissionTargetDomainQuest, Ids: []int32{2}}); got != 3 {
+		t.Fatalf("quest domain = %d, want 3", got)
 	}
 }

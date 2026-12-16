@@ -47,6 +47,7 @@ type Catalog struct {
 	panelMasks    map[int32][4]uint32
 	questStamina  map[int32]int32
 	questBosses   map[int32]int32
+	costumeChars  map[int32]int32
 	exploreGroups map[int32]model.ExploreGroup
 	goldItemId    int32
 	shopStock     map[int32]masterdata.ShopLimitedStock
@@ -54,7 +55,7 @@ type Catalog struct {
 	challengeMissionIds map[int32]struct{}
 }
 
-func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, explore *masterdata.ExploreCatalog, gachaEntries []store.GachaCatalogEntry, goldItemId int32) (*Catalog, error) {
+func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, explore *masterdata.ExploreCatalog, costumes *masterdata.CostumeCatalog, gachaEntries []store.GachaCatalogEntry, goldItemId int32) (*Catalog, error) {
 	missions, err := utils.ReadTable[masterdata.EntityMMission]("m_mission")
 	if err != nil {
 		return nil, fmt.Errorf("load mission table: %w", err)
@@ -118,6 +119,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
 		questStamina:  make(map[int32]int32, len(quests.QuestById)),
 		questBosses:   questBosses,
+		costumeChars:  make(map[int32]int32, len(costumes.Costumes)),
 		exploreGroups: explore.GroupByExplore,
 		goldItemId:    goldItemId,
 		shopStock:     make(map[int32]masterdata.ShopLimitedStock, len(shop.Items)),
@@ -129,6 +131,10 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		if stock, ok := shop.LimitedStock[item.ShopItemLimitedStockId]; ok {
 			catalog.shopStock[shopItemId] = stock
 		}
+	}
+
+	for costumeId, costume := range costumes.Costumes {
+		catalog.costumeChars[costumeId] = costume.CharacterId
 	}
 
 	for questId, quest := range quests.QuestById {
@@ -299,7 +305,7 @@ func resolveTarget(row masterdata.EntityMMission, conditionType model.MissionCle
 	}
 
 	resolvedTarget, ok := resolved.lookup(conditionType, row.MissionClearConditionOptionGroupId)
-	if !ok || (source.domain != "" && resolvedTarget.Domain != source.domain) {
+	if !ok || !source.accepts(resolvedTarget.Domain) {
 		return nil, false
 	}
 

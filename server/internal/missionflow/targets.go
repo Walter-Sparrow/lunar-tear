@@ -80,6 +80,10 @@ func (t *targets) resolveShopItemIds(itemIdsByShop map[int32][]int32) {
 	}
 }
 
+func (t *target) isLoadout() bool {
+	return t != nil && (t.Domain == model.MissionTargetDomainLoadoutCostume || t.Domain == model.MissionTargetDomainLoadoutCharacter)
+}
+
 func (t *target) contains(id int32) bool {
 	return t == nil || slices.Contains(t.Ids, id)
 }

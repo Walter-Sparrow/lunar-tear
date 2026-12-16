@@ -2,6 +2,7 @@ package missionflow
 
 import (
 	"math"
+	"slices"
 
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
@@ -46,7 +47,7 @@ type conditionSource struct {
 	obtain      func(*updateView, *target) (int32, bool)
 	obtainFor   func(*updateView, *servedMission) (int32, bool)
 	mode        applyMode
-	domain      model.MissionTargetDomain
+	domains     []model.MissionTargetDomain
 	takesTarget bool
 	needsTarget bool
 }
@@ -63,20 +64,20 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeSetFavoriteCharacter:              {obtain: fromState(readFavoriteCostumeSet), mode: applySet},
 	model.MissionClearConditionTypeLibraryElementCount:               {obtain: fromState(readLibraryElements), mode: applySet},
 	model.MissionClearConditionTypeCompleteTransferSettings:          {obtain: fromState(readTransferCompleted), mode: applySet},
-	model.MissionClearConditionTypeUserMessageMatchWord:              {obtain: observeMessageWord, mode: applySet, domain: model.MissionTargetDomainMessageWord, takesTarget: true, needsTarget: true},
-	model.MissionClearConditionTypeRhythmInteractionTapCount:         {obtain: observeRhythmTaps, mode: applySet, domain: model.MissionTargetDomainQuest, takesTarget: true, needsTarget: true},
-	model.MissionClearConditionTypeExploreHighScore:                  {obtain: observeExploreRunScore, mode: applySet, domain: model.MissionTargetDomainExplore, takesTarget: true},
-	model.MissionClearConditionTypeBigHuntHighScore:                  {obtain: observeBigHuntRunScore, mode: applySet, domain: model.MissionTargetDomainBigHuntBoss, takesTarget: true},
+	model.MissionClearConditionTypeUserMessageMatchWord:              {obtain: observeMessageWord, mode: applySet, domains: accepting(model.MissionTargetDomainMessageWord), takesTarget: true, needsTarget: true},
+	model.MissionClearConditionTypeRhythmInteractionTapCount:         {obtain: observeRhythmTaps, mode: applySet, domains: accepting(model.MissionTargetDomainQuest), takesTarget: true, needsTarget: true},
+	model.MissionClearConditionTypeExploreHighScore:                  {obtain: observeExploreRunScore, mode: applySet, domains: accepting(model.MissionTargetDomainExplore), takesTarget: true},
+	model.MissionClearConditionTypeBigHuntHighScore:                  {obtain: observeBigHuntRunScore, mode: applySet, domains: accepting(model.MissionTargetDomainBigHuntBoss), takesTarget: true},
 
-	model.MissionClearConditionTypeQuestClearByCount:                   {obtain: counted(countQuestClears), mode: applyAdd, domain: model.MissionTargetDomainQuest, takesTarget: true},
+	model.MissionClearConditionTypeQuestClearByCount:                   {obtain: counted(countQuestClears), mode: applyAdd, domains: accepting(model.MissionTargetDomainQuest, model.MissionTargetDomainLoadoutCostume, model.MissionTargetDomainLoadoutCharacter), takesTarget: true},
 	model.MissionClearConditionTypeConsumeStaminaAmount:                {obtain: counted(countQuestStamina), mode: applyAdd},
-	model.MissionClearConditionTypeWeaponLimitBreakByCount:             {obtain: counted(countWeaponLimitBreaks), mode: applyAdd, domain: model.MissionTargetDomainWeapon, takesTarget: true},
-	model.MissionClearConditionTypeCostumeLimitBreakByCount:            {obtain: counted(countCostumeLimitBreaks), mode: applyAdd, domain: model.MissionTargetDomainCostume, takesTarget: true},
-	model.MissionClearConditionTypeWeaponEnhanceSkillByCount:           {obtain: counted(countWeaponSkillRises), mode: applyAdd, domain: model.MissionTargetDomainWeapon, takesTarget: true},
-	model.MissionClearConditionTypeCostumeActiveSkillEnhanceByCount:    {obtain: counted(countCostumeActiveSkillRises), mode: applyAdd, domain: model.MissionTargetDomainCostume, takesTarget: true},
-	model.MissionClearConditionTypeCostumeAwakenCount:                  {obtain: counted(countCostumeAwakens), mode: applyAdd, domain: model.MissionTargetDomainCostume, takesTarget: true},
+	model.MissionClearConditionTypeWeaponLimitBreakByCount:             {obtain: counted(countWeaponLimitBreaks), mode: applyAdd, domains: accepting(model.MissionTargetDomainWeapon), takesTarget: true},
+	model.MissionClearConditionTypeCostumeLimitBreakByCount:            {obtain: counted(countCostumeLimitBreaks), mode: applyAdd, domains: accepting(model.MissionTargetDomainCostume), takesTarget: true},
+	model.MissionClearConditionTypeWeaponEnhanceSkillByCount:           {obtain: counted(countWeaponSkillRises), mode: applyAdd, domains: accepting(model.MissionTargetDomainWeapon), takesTarget: true},
+	model.MissionClearConditionTypeCostumeActiveSkillEnhanceByCount:    {obtain: counted(countCostumeActiveSkillRises), mode: applyAdd, domains: accepting(model.MissionTargetDomainCostume), takesTarget: true},
+	model.MissionClearConditionTypeCostumeAwakenCount:                  {obtain: counted(countCostumeAwakens), mode: applyAdd, domains: accepting(model.MissionTargetDomainCostume), takesTarget: true},
 	model.MissionClearConditionTypeWeaponAwakenCount:                   {obtain: counted(countWeaponAwakens), mode: applyAdd},
-	model.MissionClearConditionTypeWeaponEvolveByCount:                 {obtain: counted(countWeaponEvolutions), mode: applyAdd, domain: model.MissionTargetDomainWeapon, takesTarget: true},
+	model.MissionClearConditionTypeWeaponEvolveByCount:                 {obtain: counted(countWeaponEvolutions), mode: applyAdd, domains: accepting(model.MissionTargetDomainWeapon), takesTarget: true},
 	model.MissionClearConditionTypePvpFinishByCount:                    {obtain: counted(countPvpMatches), mode: applyAdd},
 	model.MissionClearConditionTypePvpFinishByWinCount:                 {obtain: counted(countPvpWins), mode: applyAdd},
 	model.MissionClearConditionTypeExploreFinishByCount:                {obtain: counted(countExploreGames), mode: applyAdd},
@@ -85,8 +86,8 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeCostumeEnhanceByCount:               {obtain: counted(countEnhanceRequests(model.PlayHistoryTypeCharactersEnhanced)), mode: applyAdd},
 	model.MissionClearConditionTypeCompanionEnhanceByCount:             {obtain: counted(countCompanionEnhances), mode: applyAdd},
 	model.MissionClearConditionTypePartsEnhanceByCount:                 {obtain: counted(countPartsEnhances), mode: applyAdd},
-	model.MissionClearConditionTypeShopBuyByCount:                      {obtain: counted(countShopPurchases), mode: applyAdd, domain: model.MissionTargetDomainShop, takesTarget: true},
-	model.MissionClearConditionTypeGachaDrawByCount:                    {obtain: counted(countGachaDraws), mode: applyAdd, domain: model.MissionTargetDomainGacha, takesTarget: true},
+	model.MissionClearConditionTypeShopBuyByCount:                      {obtain: counted(countShopPurchases), mode: applyAdd, domains: accepting(model.MissionTargetDomainShop), takesTarget: true},
+	model.MissionClearConditionTypeGachaDrawByCount:                    {obtain: counted(countGachaDraws), mode: applyAdd, domains: accepting(model.MissionTargetDomainGacha), takesTarget: true},
 	model.MissionClearConditionTypeQuestBattleAnnihilatedCount:         {obtain: counted(countPartyEliminations), mode: applyAdd},
 	model.MissionClearConditionTypeTowerWalkedDistance:                 {obtain: counted(countWalkedDistance), mode: applyAdd},
 	model.MissionClearConditionTypeUserLoginByCountFromUnlock:          {obtain: counted(countLoginRises), mode: applyAdd},
@@ -105,6 +106,14 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 
 	model.MissionClearConditionTypePvpFinishByWinStreakCount:           {obtain: observePvpStreakStep, mode: applyStreak},
 	model.MissionClearConditionTypePvpFinishByWinStreakCountFromUnlock: {obtain: observePvpStreakStep, mode: applyStreak},
+}
+
+func accepting(domains ...model.MissionTargetDomain) []model.MissionTargetDomain {
+	return domains
+}
+
+func (s conditionSource) accepts(domain model.MissionTargetDomain) bool {
+	return len(s.domains) == 0 || slices.Contains(s.domains, domain)
 }
 
 func fromState(read func(*updateView, *target) int32) func(*updateView, *target) (int32, bool) {

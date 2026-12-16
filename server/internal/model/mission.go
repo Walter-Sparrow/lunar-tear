@@ -96,14 +96,16 @@ const (
 type MissionTargetDomain string
 
 const (
-	MissionTargetDomainQuest       MissionTargetDomain = "quest"
-	MissionTargetDomainWeapon      MissionTargetDomain = "weapon"
-	MissionTargetDomainCostume     MissionTargetDomain = "costume"
-	MissionTargetDomainShop        MissionTargetDomain = "shop"
-	MissionTargetDomainGacha       MissionTargetDomain = "gacha"
-	MissionTargetDomainExplore     MissionTargetDomain = "explore"
-	MissionTargetDomainBigHuntBoss MissionTargetDomain = "bigHuntBoss"
-	MissionTargetDomainMessageWord MissionTargetDomain = "messageWord"
+	MissionTargetDomainQuest            MissionTargetDomain = "quest"
+	MissionTargetDomainWeapon           MissionTargetDomain = "weapon"
+	MissionTargetDomainCostume          MissionTargetDomain = "costume"
+	MissionTargetDomainShop             MissionTargetDomain = "shop"
+	MissionTargetDomainGacha            MissionTargetDomain = "gacha"
+	MissionTargetDomainExplore          MissionTargetDomain = "explore"
+	MissionTargetDomainBigHuntBoss      MissionTargetDomain = "bigHuntBoss"
+	MissionTargetDomainMessageWord      MissionTargetDomain = "messageWord"
+	MissionTargetDomainLoadoutCostume   MissionTargetDomain = "loadoutCostume"
+	MissionTargetDomainLoadoutCharacter MissionTargetDomain = "loadoutCharacter"
 )
 
 type MissionUnlockConditionType int32

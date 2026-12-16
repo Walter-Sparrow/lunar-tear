@@ -22,6 +22,10 @@ func playHistoryRise(v *updateView, types ...model.PlayHistoryType) int32 {
 }
 
 func countQuestClears(v *updateView, t *target) int32 {
+	if t.isLoadout() {
+		return countLoadoutClears(v, t)
+	}
+
 	var total int32
 	for questId, quest := range v.user.Quests {
 		if t.contains(questId) {
@@ -30,6 +34,36 @@ func countQuestClears(v *updateView, t *target) int32 {
 	}
 
 	return total
+}
+
+func countLoadoutClears(v *updateView, t *target) int32 {
+	var total int32
+	for questId, quest := range v.user.Quests {
+		cleared := rise(v.before.Quests[questId].ClearCount, quest.ClearCount)
+		if cleared > 0 && v.deckMatches(quest.UserDeckNumber, t) {
+			total += cleared
+		}
+	}
+
+	return total
+}
+
+func (v *updateView) deckMatches(userDeckNumber int32, t *target) bool {
+	for _, slot := range store.ReadDeckSlots(v.user, model.DeckTypeQuest, userDeckNumber) {
+		costume, owned := v.user.Costumes[slot.UserCostumeUuid]
+		if !owned {
+			continue
+		}
+
+		if t.Domain == model.MissionTargetDomainLoadoutCharacter && t.contains(v.cat.costumeChars[costume.CostumeId]) {
+			return true
+		}
+		if t.Domain == model.MissionTargetDomainLoadoutCostume && t.contains(costume.CostumeId) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func countBossDefeats(v *updateView, _ *target) int32 {
