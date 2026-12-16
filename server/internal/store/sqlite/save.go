@@ -61,7 +61,7 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		u.LoginBonus.LatestRewardReceiveDatetime, u.LoginBonus.LatestVersion); err != nil {
 		return err
 	}
-	if err := exec(`INSERT INTO user_main_quest (user_id, current_quest_flow_type, current_main_quest_route_id, current_quest_scene_id, head_quest_scene_id, is_reached_last_quest_scene, progress_quest_scene_id, progress_head_quest_scene_id, progress_quest_flow_type, main_quest_season_id, latest_version, saved_ctx_active, saved_ctx_current_quest_scene_id, saved_ctx_head_quest_scene_id, saved_ctx_current_main_quest_route_id, saved_ctx_main_quest_season_id, saved_ctx_is_reached_last_quest_scene, saved_ctx_portal_cage_in_progress, saved_ctx_current_quest_flow_type, replay_flow_current_quest_scene_id, replay_flow_head_quest_scene_id, latest_rhythm_quest_id, latest_rhythm_tap_count, latest_rhythm_report_datetime) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	if err := exec(`INSERT INTO user_main_quest (user_id, current_quest_flow_type, current_main_quest_route_id, current_quest_scene_id, head_quest_scene_id, is_reached_last_quest_scene, progress_quest_scene_id, progress_head_quest_scene_id, progress_quest_flow_type, main_quest_season_id, latest_version, saved_ctx_active, saved_ctx_current_quest_scene_id, saved_ctx_head_quest_scene_id, saved_ctx_current_main_quest_route_id, saved_ctx_main_quest_season_id, saved_ctx_is_reached_last_quest_scene, saved_ctx_portal_cage_in_progress, saved_ctx_current_quest_flow_type, replay_flow_current_quest_scene_id, replay_flow_head_quest_scene_id, latest_rhythm_quest_id, latest_rhythm_tap_count, latest_rhythm_report_datetime, quest_battle_quest_id, quest_battle_wave_count, quest_battle_character_death_count, quest_battle_max_damage, quest_battle_costume_skill_use_count, quest_battle_weapon_skill_use_count, quest_battle_companion_skill_use_count, quest_battle_critical_count, quest_battle_max_combo_count, quest_battle_total_recover_point, quest_battle_min_hp_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		uid, u.MainQuest.CurrentQuestFlowType, u.MainQuest.CurrentMainQuestRouteId, u.MainQuest.CurrentQuestSceneId,
 		u.MainQuest.HeadQuestSceneId, boolToInt(u.MainQuest.IsReachedLastQuestScene), u.MainQuest.ProgressQuestSceneId,
 		u.MainQuest.ProgressHeadQuestSceneId, u.MainQuest.ProgressQuestFlowType, u.MainQuest.MainQuestSeasonId,
@@ -73,7 +73,10 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 		boolToInt(u.MainQuest.SavedContext.PortalCageInProgress),
 		u.MainQuest.SavedContext.CurrentQuestFlowType,
 		u.MainQuest.ReplayFlowCurrentQuestSceneId, u.MainQuest.ReplayFlowHeadQuestSceneId,
-		u.LatestRhythmReport.QuestId, u.LatestRhythmReport.TapCount, u.LatestRhythmReport.ReportDatetime); err != nil {
+		u.LatestRhythmReport.QuestId, u.LatestRhythmReport.TapCount, u.LatestRhythmReport.ReportDatetime,
+		u.QuestBattle.QuestId, u.QuestBattle.WaveCount, u.QuestBattle.CharacterDeathCount, u.QuestBattle.MaxDamage,
+		u.QuestBattle.CostumeSkillUseCount, u.QuestBattle.WeaponSkillUseCount, u.QuestBattle.CompanionSkillUseCount,
+		u.QuestBattle.CriticalCount, u.QuestBattle.MaxComboCount, u.QuestBattle.TotalRecoverPoint, u.QuestBattle.MinHpPercent); err != nil {
 		return err
 	}
 	if err := exec(`INSERT INTO user_event_quest (user_id, current_event_quest_chapter_id, current_quest_id, current_quest_scene_id, head_quest_scene_id, latest_version) VALUES (?,?,?,?,?,?)`,
@@ -680,8 +683,8 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 			return err
 		}
 	}
-	if before.MainQuest != after.MainQuest || before.LatestRhythmReport != after.LatestRhythmReport {
-		if err := exec(`UPDATE user_main_quest SET current_quest_flow_type=?, current_main_quest_route_id=?, current_quest_scene_id=?, head_quest_scene_id=?, is_reached_last_quest_scene=?, progress_quest_scene_id=?, progress_head_quest_scene_id=?, progress_quest_flow_type=?, main_quest_season_id=?, latest_version=?, saved_ctx_active=?, saved_ctx_current_quest_scene_id=?, saved_ctx_head_quest_scene_id=?, saved_ctx_current_main_quest_route_id=?, saved_ctx_main_quest_season_id=?, saved_ctx_is_reached_last_quest_scene=?, saved_ctx_portal_cage_in_progress=?, saved_ctx_current_quest_flow_type=?, replay_flow_current_quest_scene_id=?, replay_flow_head_quest_scene_id=?, latest_rhythm_quest_id=?, latest_rhythm_tap_count=?, latest_rhythm_report_datetime=? WHERE user_id=?`,
+	if before.MainQuest != after.MainQuest || before.LatestRhythmReport != after.LatestRhythmReport || before.QuestBattle != after.QuestBattle {
+		if err := exec(`UPDATE user_main_quest SET current_quest_flow_type=?, current_main_quest_route_id=?, current_quest_scene_id=?, head_quest_scene_id=?, is_reached_last_quest_scene=?, progress_quest_scene_id=?, progress_head_quest_scene_id=?, progress_quest_flow_type=?, main_quest_season_id=?, latest_version=?, saved_ctx_active=?, saved_ctx_current_quest_scene_id=?, saved_ctx_head_quest_scene_id=?, saved_ctx_current_main_quest_route_id=?, saved_ctx_main_quest_season_id=?, saved_ctx_is_reached_last_quest_scene=?, saved_ctx_portal_cage_in_progress=?, saved_ctx_current_quest_flow_type=?, replay_flow_current_quest_scene_id=?, replay_flow_head_quest_scene_id=?, latest_rhythm_quest_id=?, latest_rhythm_tap_count=?, latest_rhythm_report_datetime=?, quest_battle_quest_id=?, quest_battle_wave_count=?, quest_battle_character_death_count=?, quest_battle_max_damage=?, quest_battle_costume_skill_use_count=?, quest_battle_weapon_skill_use_count=?, quest_battle_companion_skill_use_count=?, quest_battle_critical_count=?, quest_battle_max_combo_count=?, quest_battle_total_recover_point=?, quest_battle_min_hp_percent=? WHERE user_id=?`,
 			after.MainQuest.CurrentQuestFlowType, after.MainQuest.CurrentMainQuestRouteId, after.MainQuest.CurrentQuestSceneId,
 			after.MainQuest.HeadQuestSceneId, boolToInt(after.MainQuest.IsReachedLastQuestScene), after.MainQuest.ProgressQuestSceneId,
 			after.MainQuest.ProgressHeadQuestSceneId, after.MainQuest.ProgressQuestFlowType, after.MainQuest.MainQuestSeasonId,
@@ -693,7 +696,10 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 			boolToInt(after.MainQuest.SavedContext.PortalCageInProgress),
 			after.MainQuest.SavedContext.CurrentQuestFlowType,
 			after.MainQuest.ReplayFlowCurrentQuestSceneId, after.MainQuest.ReplayFlowHeadQuestSceneId,
-			after.LatestRhythmReport.QuestId, after.LatestRhythmReport.TapCount, after.LatestRhythmReport.ReportDatetime, uid); err != nil {
+			after.LatestRhythmReport.QuestId, after.LatestRhythmReport.TapCount, after.LatestRhythmReport.ReportDatetime,
+			after.QuestBattle.QuestId, after.QuestBattle.WaveCount, after.QuestBattle.CharacterDeathCount, after.QuestBattle.MaxDamage,
+			after.QuestBattle.CostumeSkillUseCount, after.QuestBattle.WeaponSkillUseCount, after.QuestBattle.CompanionSkillUseCount,
+			after.QuestBattle.CriticalCount, after.QuestBattle.MaxComboCount, after.QuestBattle.TotalRecoverPoint, after.QuestBattle.MinHpPercent, uid); err != nil {
 			return err
 		}
 	}

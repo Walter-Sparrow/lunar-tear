@@ -75,6 +75,7 @@ func (h *QuestHandler) handleQuestStartInternal(user *store.UserState, questId i
 	}
 
 	h.initQuestState(user, questId)
+	store.ResetQuestBattle(user, questId)
 	if quest.Stamina > 0 {
 		stamina := h.staminaWithCampaign(user, quest.Stamina, h.targetForMain(questId), nowMillis)
 		store.ConsumeStamina(user, stamina, h.MaxStaminaByLevel[user.Status.Level]*1000, nowMillis)
@@ -211,13 +212,13 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, t
 				h.grantWeaponStoryUnlocksForQuestScene(user, questId, model.QuestResultTypeFullResult, nowMillis)...)
 		}
 
-		for _, r := range outcome.MissionClearRewards {
-			h.applyRewardPossession(user, r.PossessionType, r.PossessionId, r.Count, nowMillis)
-		}
-		for _, r := range outcome.MissionClearCompleteRewards {
-			h.applyRewardPossession(user, r.PossessionType, r.PossessionId, r.Count, nowMillis)
-		}
 		questState.IsRewardGranted = true
+	}
+	for _, r := range outcome.MissionClearRewards {
+		h.applyRewardPossession(user, r.PossessionType, r.PossessionId, r.Count, nowMillis)
+	}
+	for _, r := range outcome.MissionClearCompleteRewards {
+		h.applyRewardPossession(user, r.PossessionType, r.PossessionId, r.Count, nowMillis)
 	}
 	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
 	h.grantDropRewards(user, outcome.DropRewards, raritySet, subCountSet, nowMillis)
@@ -341,8 +342,8 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 			ctx.CurrentQuestSceneId, ctx.HeadQuestSceneId, ctx.PortalCageInProgress, ctx.CurrentQuestFlowType)
 	}
 
-	if isVictory {
-		h.clearQuestMissions(user, questId, nowMillis)
+	if !wasReplay {
+		h.recordQuestMissions(user, questId, isVictory, nowMillis)
 	}
 
 	return outcome
@@ -431,20 +432,11 @@ func (h *QuestHandler) HandleQuestRestart(user *store.UserState, questId int32, 
 		user.MainQuest.CurrentQuestFlowType = int32(model.QuestFlowTypeMainFlow)
 	}
 
+	h.initQuestState(user, questId)
+	store.ResetQuestBattle(user, questId)
+
 	quest := user.Quests[questId]
-	quest.QuestId = questId
 	quest.QuestStateType = model.UserQuestStateTypeActive
 	quest.LatestStartDatetime = nowMillis
 	user.Quests[questId] = quest
-
-	for _, missionId := range h.MissionIdsByQuestId[questId] {
-		key := store.QuestMissionKey{QuestId: questId, QuestMissionId: missionId}
-		m := user.QuestMissions[key]
-		m.QuestId = questId
-		m.QuestMissionId = missionId
-		m.IsClear = false
-		m.ProgressValue = 0
-		m.LatestClearDatetime = 0
-		user.QuestMissions[key] = m
-	}
 }

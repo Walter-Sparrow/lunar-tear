@@ -88,49 +88,17 @@ func (h *QuestHandler) evaluateFinishOutcome(user *store.UserState, questId int3
 	// IUserQuestMissionTable has no rows for replay-variant ids (30000+):
 	// the popup is empty on replay in the original game.
 	if !isReplay {
-		pendingClearCount := 0
-		regularMissionCount := 0
-		for _, questMissionId := range h.MissionIdsByQuestId[questId] {
-			missionDef, ok := h.MissionById[questMissionId]
-			if !ok || model.QuestMissionConditionType(missionDef.QuestMissionConditionType) == model.QuestMissionConditionTypeComplete {
-				continue
-			}
-			regularMissionCount++
-
-			key := store.QuestMissionKey{QuestId: questId, QuestMissionId: questMissionId}
-			mission := user.QuestMissions[key]
-
-			if !mission.IsClear {
-				pendingClearCount++
-				outcome.MissionClearRewards = appendMissionRewards(
-					outcome.MissionClearRewards,
-					h.MissionRewardsByMissionId[missionDef.QuestMissionRewardId],
-				)
-			}
+		settlement := settleMissions(h.judgeQuestMissions(user, questId))
+		for _, questMissionId := range settlement.Cleared {
+			missionDef := h.MissionById[questMissionId]
+			outcome.MissionClearRewards = appendMissionRewards(outcome.MissionClearRewards, h.MissionRewardsByMissionId[missionDef.QuestMissionRewardId])
 		}
-
-		priorClearCount := regularMissionCount - pendingClearCount
-		// On our server every mission auto-clears, so priorClearCount + pendingClearCount
-		// always equals regularMissionCount. The two-variable form is kept to mirror the
-		// original game's intent where individual missions could fail their conditions.
-		allRegularWillClear := regularMissionCount > 0 && (priorClearCount+pendingClearCount) == regularMissionCount
-		if allRegularWillClear {
-			for _, questMissionId := range h.MissionIdsByQuestId[questId] {
-				missionDef, ok := h.MissionById[questMissionId]
-				if !ok || model.QuestMissionConditionType(missionDef.QuestMissionConditionType) != model.QuestMissionConditionTypeComplete {
-					continue
-				}
-				key := store.QuestMissionKey{QuestId: questId, QuestMissionId: questMissionId}
-				if !user.QuestMissions[key].IsClear {
-					outcome.MissionClearCompleteRewards = appendMissionRewards(
-						outcome.MissionClearCompleteRewards,
-						h.MissionRewardsByMissionId[missionDef.QuestMissionRewardId],
-					)
-					outcome.BigWinClearedQuestMissionIds = append(outcome.BigWinClearedQuestMissionIds, questMissionId)
-				}
-			}
-			outcome.IsBigWin = len(outcome.BigWinClearedQuestMissionIds) > 0
+		for _, questMissionId := range settlement.Complete {
+			missionDef := h.MissionById[questMissionId]
+			outcome.MissionClearCompleteRewards = appendMissionRewards(outcome.MissionClearCompleteRewards, h.MissionRewardsByMissionId[missionDef.QuestMissionRewardId])
 		}
+		outcome.BigWinClearedQuestMissionIds = settlement.Complete
+		outcome.IsBigWin = len(settlement.Complete) > 0
 	}
 
 	outcome.DropRewards = h.computeDropRewards(user, questDef, target, questState.UserDeckNumber, nowMillis)

@@ -14,6 +14,7 @@ func (h *QuestHandler) HandleBigHuntQuestStart(user *store.UserState, questId, u
 	}
 
 	h.initQuestState(user, questId)
+	store.ResetQuestBattle(user, questId)
 
 	if quest.Stamina > 0 {
 		maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
@@ -50,9 +51,7 @@ func (h *QuestHandler) HandleBigHuntQuestFinish(user *store.UserState, questId i
 		store.RecoverStamina(user, refund*1000, maxMillis, nowMillis)
 	}
 
-	if isVictory {
-		h.clearQuestMissions(user, questId, nowMillis)
-	}
+	h.recordQuestMissions(user, questId, isVictory, nowMillis)
 
 	return outcome
 }

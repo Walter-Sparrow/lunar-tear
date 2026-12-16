@@ -24,6 +24,7 @@ type QuestCatalog struct {
 	MissionById                        map[int32]EntityMQuestMission
 	QuestById                          map[int32]EntityMQuest
 	MissionIdsByQuestId                map[int32][]int32
+	MissionConditionValuesByGroupId    map[int32][]int32
 	RouteIdByQuestId                   map[int32]int32
 	SceneIdsByQuestId                  map[int32][]int32
 	OrderedQuestIds                    []int32
@@ -90,6 +91,17 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quest mission table: %w", err)
 	}
+
+	missionValueRows, err := utils.ReadTable[EntityMQuestMissionConditionValueGroup]("m_quest_mission_condition_value_group")
+	if err != nil {
+		return nil, fmt.Errorf("load quest mission condition value group table: %w", err)
+	}
+	sort.Slice(missionValueRows, func(i, j int) bool {
+		if missionValueRows[i].QuestMissionConditionValueGroupId != missionValueRows[j].QuestMissionConditionValueGroupId {
+			return missionValueRows[i].QuestMissionConditionValueGroupId < missionValueRows[j].QuestMissionConditionValueGroupId
+		}
+		return missionValueRows[i].SortOrder < missionValueRows[j].SortOrder
+	})
 
 	quests, err := utils.ReadTable[EntityMQuest]("m_quest")
 	if err != nil {
@@ -416,6 +428,12 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		missionById[mission.QuestMissionId] = mission
 	}
 
+	missionConditionValuesByGroupId := make(map[int32][]int32)
+	for _, row := range missionValueRows {
+		missionConditionValuesByGroupId[row.QuestMissionConditionValueGroupId] = append(
+			missionConditionValuesByGroupId[row.QuestMissionConditionValueGroupId], row.ConditionValue)
+	}
+
 	questById := make(map[int32]EntityMQuest, len(quests))
 	for _, quest := range quests {
 		questById[quest.QuestId] = quest
@@ -700,6 +718,7 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		MissionById:                        missionById,
 		QuestById:                          questById,
 		MissionIdsByQuestId:                missionIdsByQuestId,
+		MissionConditionValuesByGroupId:    missionConditionValuesByGroupId,
 		RouteIdByQuestId:                   routeIdByQuestId,
 		SceneIdsByQuestId:                  sceneIdsByQuestId,
 		OrderedQuestIds:                    orderedQuestIds,

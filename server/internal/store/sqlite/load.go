@@ -151,7 +151,10 @@ func load1to1(l *userLoader, u *store.UserState) {
 		saved_ctx_current_main_quest_route_id, saved_ctx_main_quest_season_id,
 		saved_ctx_is_reached_last_quest_scene, saved_ctx_portal_cage_in_progress, saved_ctx_current_quest_flow_type,
 		replay_flow_current_quest_scene_id, replay_flow_head_quest_scene_id,
-		latest_rhythm_quest_id, latest_rhythm_tap_count, latest_rhythm_report_datetime
+		latest_rhythm_quest_id, latest_rhythm_tap_count, latest_rhythm_report_datetime,
+		quest_battle_quest_id, quest_battle_wave_count, quest_battle_character_death_count, quest_battle_max_damage,
+		quest_battle_costume_skill_use_count, quest_battle_weapon_skill_use_count, quest_battle_companion_skill_use_count,
+		quest_battle_critical_count, quest_battle_max_combo_count, quest_battle_total_recover_point, quest_battle_min_hp_percent
 		FROM user_main_quest WHERE user_id=?`,
 		&u.MainQuest.CurrentQuestFlowType, &u.MainQuest.CurrentMainQuestRouteId, &u.MainQuest.CurrentQuestSceneId,
 		&u.MainQuest.HeadQuestSceneId, &b, &u.MainQuest.ProgressQuestSceneId, &u.MainQuest.ProgressHeadQuestSceneId,
@@ -160,7 +163,10 @@ func load1to1(l *userLoader, u *store.UserState) {
 		&u.MainQuest.SavedContext.CurrentMainQuestRouteId, &u.MainQuest.SavedContext.MainQuestSeasonId,
 		&ctxIsLast, &ctxCage, &u.MainQuest.SavedContext.CurrentQuestFlowType,
 		&u.MainQuest.ReplayFlowCurrentQuestSceneId, &u.MainQuest.ReplayFlowHeadQuestSceneId,
-		&u.LatestRhythmReport.QuestId, &u.LatestRhythmReport.TapCount, &u.LatestRhythmReport.ReportDatetime)
+		&u.LatestRhythmReport.QuestId, &u.LatestRhythmReport.TapCount, &u.LatestRhythmReport.ReportDatetime,
+		&u.QuestBattle.QuestId, &u.QuestBattle.WaveCount, &u.QuestBattle.CharacterDeathCount, &u.QuestBattle.MaxDamage,
+		&u.QuestBattle.CostumeSkillUseCount, &u.QuestBattle.WeaponSkillUseCount, &u.QuestBattle.CompanionSkillUseCount,
+		&u.QuestBattle.CriticalCount, &u.QuestBattle.MaxComboCount, &u.QuestBattle.TotalRecoverPoint, &u.QuestBattle.MinHpPercent)
 	u.MainQuest.IsReachedLastQuestScene = b != 0
 	u.MainQuest.SavedContext.Active = ctxActive != 0
 	u.MainQuest.SavedContext.IsReachedLastQuestScene = ctxIsLast != 0

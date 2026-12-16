@@ -15,6 +15,7 @@ func (h *QuestHandler) HandleEventQuestStart(user *store.UserState, eventQuestCh
 	}
 
 	h.initQuestState(user, questId)
+	store.ResetQuestBattle(user, questId)
 
 	if quest.Stamina > 0 {
 		maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
@@ -68,9 +69,7 @@ func (h *QuestHandler) HandleEventQuestFinish(user *store.UserState, eventQuestC
 	user.EventQuest.HeadQuestSceneId = 0
 	user.EventQuest.LatestVersion = nowMillis
 
-	if isVictory {
-		h.clearQuestMissions(user, questId, nowMillis)
-	}
+	h.recordQuestMissions(user, questId, isVictory, nowMillis)
 
 	return outcome
 }

@@ -65,6 +65,7 @@ type UserState struct {
 	LatestBigHuntRun         BigHuntRun
 
 	Battle        BattleState
+	QuestBattle   QuestBattleFacts
 	Gifts         GiftState
 	Gacha         GachaState
 	Notifications NotificationState

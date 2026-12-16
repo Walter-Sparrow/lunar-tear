@@ -48,9 +48,46 @@ func (s *BattleServiceServer) FinishWave(ctx context.Context, req *pb.FinishWave
 		user.Battle.LastNpcPartyCount = int32(len(req.NpcPartyResultInfoList))
 		user.Battle.LastBattleBinarySize = int32(len(req.BattleBinary))
 		user.Battle.LastElapsedFrameCount = req.ElapsedFrameCount
+
+		if req.BattleDetail != nil {
+			store.AddQuestBattleWave(user, questBattleWave(req.BattleDetail))
+		}
 	})
 	if err != nil {
 		return nil, fmt.Errorf("battle finish wave: %w", err)
 	}
 	return &pb.FinishWaveResponse{}, nil
+}
+
+const fullHpPercent = 100
+
+func questBattleWave(detail *pb.BattleDetail) store.QuestBattleWave {
+	minHpPercent := int32(fullHpPercent)
+	for _, costume := range detail.CostumeBattleInfo {
+		if costume.MaxHp <= 0 {
+			continue
+		}
+
+		minHpPercent = min(minHpPercent, hpPercent(costume.MaxHp, costume.RemainingHp, costume.IsAlive))
+	}
+
+	return store.QuestBattleWave{
+		CharacterDeathCount:    detail.CharacterDeathCount,
+		MaxDamage:              detail.MaxDamage,
+		CostumeSkillUseCount:   detail.PlayerCostumeActiveSkillUsedCount,
+		WeaponSkillUseCount:    detail.PlayerWeaponActiveSkillUsedCount,
+		CompanionSkillUseCount: detail.PlayerCompanionSkillUsedCount,
+		CriticalCount:          detail.CriticalCount,
+		MaxComboCount:          detail.ComboCount,
+		TotalRecoverPoint:      detail.TotalRecoverPoint,
+		MinHpPercent:           minHpPercent,
+	}
+}
+
+func hpPercent(maxHp, remainingHp int64, isAlive bool) int32 {
+	if !isAlive || remainingHp <= 0 {
+		return 0
+	}
+
+	return int32(min(remainingHp, maxHp) * fullHpPercent / maxHp)
 }
