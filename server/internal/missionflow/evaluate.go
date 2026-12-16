@@ -22,6 +22,9 @@ func (c *Catalog) Evaluate(before, after *store.UserState, now time.Time) {
 		if exists && !stale && row.MissionProgressStatusType >= int32(model.MissionProgressStatusTypeClear) {
 			continue
 		}
+		if !exists && m.unlock.conditionType == model.MissionUnlockConditionTypeGrant {
+			continue
+		}
 		if !m.unlock.satisfied(after) {
 			continue
 		}
@@ -74,7 +77,7 @@ func advance(row store.UserMissionState, mode applyMode, value, required int32, 
 
 func (u unlock) satisfied(user *store.UserState) bool {
 	switch u.conditionType {
-	case model.MissionUnlockConditionTypeUnknown:
+	case model.MissionUnlockConditionTypeUnknown, model.MissionUnlockConditionTypeGrant:
 		return true
 	case model.MissionUnlockConditionTypeQuestClear:
 		return user.Quests[u.value].QuestStateType == model.UserQuestStateTypeCleared

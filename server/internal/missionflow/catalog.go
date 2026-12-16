@@ -58,6 +58,10 @@ type Catalog struct {
 	goldItemId    int32
 	shopStock     map[int32]masterdata.ShopLimitedStock
 
+	reevaluateOnGrant   map[int32]bool
+	costumeAbilitySlots map[int32][]int32
+	abilityLevelRows    map[int32][]masterdata.EntityMCostumeAbilityLevelGroup
+
 	challengeMissionIds map[int32]struct{}
 }
 
@@ -95,6 +99,16 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 	completeRows, err := utils.ReadTable[masterdata.EntityMCompleteMissionGroup]("m_complete_mission_group")
 	if err != nil {
 		return nil, fmt.Errorf("load complete mission group table: %w", err)
+	}
+
+	abilitySlots, err := utils.ReadTable[masterdata.EntityMCostumeAbilityGroup]("m_costume_ability_group")
+	if err != nil {
+		return nil, fmt.Errorf("load costume ability group table: %w", err)
+	}
+
+	abilityLevels, err := utils.ReadTable[masterdata.EntityMCostumeAbilityLevelGroup]("m_costume_ability_level_group")
+	if err != nil {
+		return nil, fmt.Errorf("load costume ability level group table: %w", err)
 	}
 
 	resolved, err := loadTargets()
@@ -135,6 +149,10 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		goldItemId:    goldItemId,
 		shopStock:     make(map[int32]masterdata.ShopLimitedStock, len(shop.Items)),
 
+		reevaluateOnGrant:   make(map[int32]bool, len(shop.MissionPacks)),
+		costumeAbilitySlots: make(map[int32][]int32, len(costumes.Costumes)),
+		abilityLevelRows:    make(map[int32][]masterdata.EntityMCostumeAbilityLevelGroup, len(abilityLevels)),
+
 		challengeMissionIds: make(map[int32]struct{}),
 	}
 
@@ -144,8 +162,24 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		}
 	}
 
+	for _, packs := range shop.MissionPacks {
+		for _, pack := range packs {
+			catalog.reevaluateOnGrant[pack.MissionGroupId] = pack.IsReevaluateOnGrant
+		}
+	}
+
+	for _, row := range abilityLevels {
+		catalog.abilityLevelRows[row.CostumeAbilityLevelGroupId] = append(catalog.abilityLevelRows[row.CostumeAbilityLevelGroupId], row)
+	}
+
+	slotsByGroup := make(map[int32][]int32)
+	for _, row := range abilitySlots {
+		slotsByGroup[row.CostumeAbilityGroupId] = append(slotsByGroup[row.CostumeAbilityGroupId], row.CostumeAbilityLevelGroupId)
+	}
+
 	for costumeId, costume := range costumes.Costumes {
 		catalog.costumeChars[costumeId] = costume.CharacterId
+		catalog.costumeAbilitySlots[costumeId] = slotsByGroup[costume.CostumeAbilityGroupId]
 	}
 
 	for questId, quest := range quests.QuestById {
@@ -307,7 +341,7 @@ func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdat
 	}
 
 	conditionType := model.MissionUnlockConditionType(condition.MissionUnlockConditionType)
-	if conditionType != model.MissionUnlockConditionTypeQuestClear && conditionType != model.MissionUnlockConditionTypeMissionClearById {
+	if conditionType != model.MissionUnlockConditionTypeGrant && conditionType != model.MissionUnlockConditionTypeQuestClear && conditionType != model.MissionUnlockConditionTypeMissionClearById {
 		return unlock{}, false
 	}
 

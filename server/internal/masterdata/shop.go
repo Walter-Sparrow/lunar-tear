@@ -69,6 +69,7 @@ type ShopCatalog struct {
 	ItemShopPool      []int32                      // shop item IDs for the replaceable item shop, sorted by cell sort order
 	ExchangeShopCells map[int32][]ExchangeShopCell // shopId -> sorted cells for exchange shops
 	GroupTypeByItem   map[int32]int32              // shop item id -> ShopGroupType, item shop and exchange shop items only
+	MissionPacks      map[int32][]EntityMShopItemContentMission
 }
 
 func LoadShopCatalog() (*ShopCatalog, error) {
@@ -83,6 +84,10 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 	effects, err := utils.ReadTable[EntityMShopItemContentEffect]("m_shop_item_content_effect")
 	if err != nil {
 		return nil, fmt.Errorf("load shop content effect table: %w", err)
+	}
+	missionPacks, err := utils.ReadTable[EntityMShopItemContentMission]("m_shop_item_content_mission")
+	if err != nil {
+		return nil, fmt.Errorf("load shop content mission table: %w", err)
 	}
 	userLevels, err := utils.ReadTable[EntityMUserLevel]("m_user_level")
 	if err != nil {
@@ -99,6 +104,7 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 		Effects:          make(map[int32][]EntityMShopItemContentEffect, len(effects)),
 		MaxStaminaMillis: make(map[int32]int32, len(userLevels)),
 		LimitedStock:     make(map[int32]ShopLimitedStock, len(stockRows)),
+		MissionPacks:     make(map[int32][]EntityMShopItemContentMission, len(missionPacks)),
 	}
 	for _, row := range items {
 		catalog.Items[row.ShopItemId] = row
@@ -108,6 +114,9 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 	}
 	for _, row := range effects {
 		catalog.Effects[row.ShopItemId] = append(catalog.Effects[row.ShopItemId], row)
+	}
+	for _, row := range missionPacks {
+		catalog.MissionPacks[row.ShopItemId] = append(catalog.MissionPacks[row.ShopItemId], row)
 	}
 	for _, ul := range userLevels {
 		catalog.MaxStaminaMillis[ul.UserLevel] = ul.MaxStamina * 1000

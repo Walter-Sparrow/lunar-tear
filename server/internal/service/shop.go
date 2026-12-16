@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"time"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
@@ -76,6 +77,7 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
 			overflow = append(overflow, grantShopContents(cat, user, shopItemId, qty, nowMillis)...)
 
 			applyShopContentEffects(cat, user, shopItemId, qty, nowMillis)
+			grantShopMissions(cat, user, shopItemId, nowMillis)
 
 			si := user.ShopItems[shopItemId]
 			si.ShopItemId = shopItemId
@@ -192,6 +194,7 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 		grantShopContents(cat, user, req.ShopItemId, 1, nowMillis)
 
 		applyShopContentEffects(cat, user, req.ShopItemId, 1, nowMillis)
+		grantShopMissions(cat, user, req.ShopItemId, nowMillis)
 
 		si := user.ShopItems[req.ShopItemId]
 		si.ShopItemId = req.ShopItemId
@@ -247,6 +250,12 @@ func applyShopContentEffects(cat *runtime.Catalogs, user *store.UserState, shopI
 		if !applyRecoveryEffect(cat, user, effect.EffectTargetType, effect.EffectValueType, effect.EffectValue, qty, nowMillis) {
 			log.Printf("[ShopService] unhandled effect: shopItemId=%d targetType=%d", shopItemId, effect.EffectTargetType)
 		}
+	}
+}
+
+func grantShopMissions(cat *runtime.Catalogs, user *store.UserState, shopItemId int32, nowMillis int64) {
+	for _, pack := range cat.Shop.MissionPacks[shopItemId] {
+		cat.Mission.Grant(user, pack.MissionGroupId, time.UnixMilli(nowMillis))
 	}
 }
 

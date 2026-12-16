@@ -46,6 +46,7 @@ func saturatingAdd(a, b int32) int32 {
 type conditionSource struct {
 	obtain      func(*updateView, *target) (int32, bool)
 	obtainFor   func(*updateView, *servedMission) (int32, bool)
+	atGrant     func(*updateView, *target) (int32, bool)
 	mode        applyMode
 	domains     []model.MissionTargetDomain
 	takesTarget bool
@@ -53,23 +54,27 @@ type conditionSource struct {
 }
 
 var conditionSources = map[model.MissionClearConditionType]conditionSource{
-	model.MissionClearConditionTypeUserLevel:                         {obtain: fromState(readUserLevel), mode: applySet},
-	model.MissionClearConditionTypeUserLoginByCount:                  {obtain: fromState(readTotalLoginCount), mode: applySet},
-	model.MissionClearConditionTypeMaxDeckPower:                      {obtain: fromState(readMaxDeckPower), mode: applySet},
-	model.MissionClearConditionTypeCostumeMaxLevel:                   {obtain: observeRaisedCostumeLevel, mode: applySet, takesTarget: true},
-	model.MissionClearConditionTypeWeaponMaxLevel:                    {obtain: observeRaisedWeaponLevel, mode: applySet, takesTarget: true},
-	model.MissionClearConditionTypeCharacterBoardPanelReleaseByCount: {obtain: fromState(readReleasedPanels), mode: applySet, takesTarget: true},
-	model.MissionClearConditionTypeReportCount:                       {obtain: fromState(readReportCount), mode: applySet},
-	model.MissionClearConditionTypeCharacterRebirthCount:             {obtain: fromState(readRebirthCount), mode: applySet, takesTarget: true, needsTarget: true},
-	model.MissionClearConditionTypeSetFavoriteCharacter:              {obtain: fromState(readFavoriteCostumeSet), mode: applySet},
-	model.MissionClearConditionTypeLibraryElementCount:               {obtain: fromState(readLibraryElements), mode: applySet},
-	model.MissionClearConditionTypeCompleteTransferSettings:          {obtain: fromState(readTransferCompleted), mode: applySet},
+	model.MissionClearConditionTypeUserLevel:                         {obtain: fromState(readUserLevel), atGrant: fromState(readUserLevel), mode: applySet},
+	model.MissionClearConditionTypeUserLoginByCount:                  {obtain: fromState(readTotalLoginCount), atGrant: fromState(readTotalLoginCount), mode: applySet},
+	model.MissionClearConditionTypeMaxDeckPower:                      {obtain: fromState(readMaxDeckPower), atGrant: fromState(readMaxDeckPower), mode: applySet},
+	model.MissionClearConditionTypeCostumeMaxLevel:                   {obtain: observeRaised(costumeLevels), atGrant: highestLevel(costumeLevels), mode: applySet, takesTarget: true},
+	model.MissionClearConditionTypeCostumeSkillMaxLevel:              {obtain: observeRaised(costumeSkillLevels), atGrant: highestLevel(costumeSkillLevels), mode: applySet, takesTarget: true},
+	model.MissionClearConditionTypeCostumeAbilityMaxLevel:            {obtain: observeRaised(costumeAbilityLevels), atGrant: highestLevel(costumeAbilityLevels), mode: applySet, takesTarget: true},
+	model.MissionClearConditionTypeWeaponMaxLevel:                    {obtain: observeRaised(weaponLevels), atGrant: highestLevel(weaponLevels), mode: applySet, takesTarget: true},
+	model.MissionClearConditionTypeWeaponSkillMaxLevel:               {obtain: observeRaised(weaponSkillLevels), atGrant: highestLevel(weaponSkillLevels), mode: applySet, takesTarget: true},
+	model.MissionClearConditionTypeWeaponAbilityMaxLevel:             {obtain: observeRaised(weaponAbilityLevels), atGrant: highestLevel(weaponAbilityLevels), mode: applySet, takesTarget: true},
+	model.MissionClearConditionTypeCharacterBoardPanelReleaseByCount: {obtain: fromState(readReleasedPanels), atGrant: fromState(readReleasedPanels), mode: applySet, takesTarget: true},
+	model.MissionClearConditionTypeReportCount:                       {obtain: fromState(readReportCount), atGrant: fromState(readReportCount), mode: applySet},
+	model.MissionClearConditionTypeCharacterRebirthCount:             {obtain: fromState(readRebirthCount), atGrant: fromState(readRebirthCount), mode: applySet, takesTarget: true, needsTarget: true},
+	model.MissionClearConditionTypeSetFavoriteCharacter:              {obtain: fromState(readFavoriteCostumeSet), atGrant: fromState(readFavoriteCostumeSet), mode: applySet},
+	model.MissionClearConditionTypeLibraryElementCount:               {obtain: fromState(readLibraryElements), atGrant: fromState(readLibraryElements), mode: applySet},
+	model.MissionClearConditionTypeCompleteTransferSettings:          {obtain: fromState(readTransferCompleted), atGrant: fromState(readTransferCompleted), mode: applySet},
 	model.MissionClearConditionTypeUserMessageMatchWord:              {obtain: observeMessageWord, mode: applySet, domains: accepting(model.MissionTargetDomainMessageWord), takesTarget: true, needsTarget: true},
 	model.MissionClearConditionTypeRhythmInteractionTapCount:         {obtain: observeRhythmTaps, mode: applySet, domains: accepting(model.MissionTargetDomainQuest), takesTarget: true, needsTarget: true},
 	model.MissionClearConditionTypeExploreHighScore:                  {obtain: observeExploreRunScore, mode: applySet, domains: accepting(model.MissionTargetDomainExplore), takesTarget: true},
 	model.MissionClearConditionTypeBigHuntHighScore:                  {obtain: observeBigHuntRunScore, mode: applySet, domains: accepting(model.MissionTargetDomainBigHuntBoss), takesTarget: true},
 
-	model.MissionClearConditionTypeQuestClearByCount:                   {obtain: counted(countQuestClears), mode: applyAdd, domains: accepting(model.MissionTargetDomainQuest, model.MissionTargetDomainLoadoutCostume, model.MissionTargetDomainLoadoutCharacter), takesTarget: true},
+	model.MissionClearConditionTypeQuestClearByCount:                   {obtain: counted(countQuestClears), atGrant: lifetimeQuestClears, mode: applyAdd, domains: accepting(model.MissionTargetDomainQuest, model.MissionTargetDomainLoadoutCostume, model.MissionTargetDomainLoadoutCharacter), takesTarget: true},
 	model.MissionClearConditionTypeConsumeStaminaAmount:                {obtain: counted(countQuestStamina), mode: applyAdd},
 	model.MissionClearConditionTypeWeaponLimitBreakByCount:             {obtain: counted(countWeaponLimitBreaks), mode: applyAdd, domains: accepting(model.MissionTargetDomainWeapon), takesTarget: true},
 	model.MissionClearConditionTypeCostumeLimitBreakByCount:            {obtain: counted(countCostumeLimitBreaks), mode: applyAdd, domains: accepting(model.MissionTargetDomainCostume), takesTarget: true},
@@ -90,7 +95,7 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeGachaDrawByCount:                    {obtain: counted(countGachaDraws), mode: applyAdd, domains: accepting(model.MissionTargetDomainGacha), takesTarget: true},
 	model.MissionClearConditionTypeQuestBattleAnnihilatedCount:         {obtain: counted(countPartyEliminations), mode: applyAdd},
 	model.MissionClearConditionTypeTowerWalkedDistance:                 {obtain: counted(countWalkedDistance), mode: applyAdd},
-	model.MissionClearConditionTypeUserLoginByCountFromUnlock:          {obtain: counted(countLoginRises), mode: applyAdd},
+	model.MissionClearConditionTypeUserLoginByCountFromUnlock:          {obtain: counted(countLoginRises), atGrant: firstLoginDay, mode: applyAdd},
 	model.MissionClearConditionTypeCheerFriendByCount:                  {obtain: counted(countCheersSent), mode: applyAdd},
 	model.MissionClearConditionTypeBigHuntBossKnockDown:                {obtain: counted(countBigHuntKnockDowns), mode: applyAdd},
 	model.MissionClearConditionTypeDefeatBossCount:                     {obtain: counted(countBossDefeats), mode: applyAdd},
@@ -142,14 +147,12 @@ type observation struct {
 }
 
 type updateView struct {
-	before         *store.UserState
-	user           *store.UserState
-	cat            *Catalog
-	nowMillis      int64
-	values         map[valueKey]observation
-	raisedCostumes map[int32]int32
-	raisedWeapons  map[int32]int32
-	groupPanels    map[int32]int32
+	before      *store.UserState
+	user        *store.UserState
+	cat         *Catalog
+	nowMillis   int64
+	values      map[valueKey]observation
+	groupPanels map[int32]int32
 }
 
 func newUpdateView(before, after *store.UserState, cat *Catalog, nowMillis int64) *updateView {
