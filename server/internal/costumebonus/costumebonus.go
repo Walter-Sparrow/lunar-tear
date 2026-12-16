@@ -132,6 +132,25 @@ func ReleasedLevelsByCostumeId(c *masterdata.CostumeBonusCatalog, costumes map[s
 	return released
 }
 
+func ConfirmedLevel(c *masterdata.CostumeBonusCatalog, costumeId, seenLevel int32) int32 {
+	var level int32
+	for _, row := range c.LevelBonuses[c.Costumes[costumeId].CostumeLevelBonusId] {
+		if row.Level <= seenLevel && row.Level > level {
+			level = row.Level
+		}
+	}
+
+	return level
+}
+
+func RaiseConfirmedLevel(confirmed, requested, released int32) (int32, bool) {
+	if requested <= confirmed || requested > released {
+		return confirmed, false
+	}
+
+	return requested, true
+}
+
 func LotteryStatusUpsByCostume(c *masterdata.CostumeBonusCatalog, costumes map[string]store.CostumeState, effects map[store.CostumeLotteryEffectKey]store.CostumeLotteryEffectState) map[string]Bonus {
 	bonuses := make(map[string]Bonus)
 	for key, effect := range effects {

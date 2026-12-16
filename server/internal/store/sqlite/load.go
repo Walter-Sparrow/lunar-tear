@@ -66,6 +66,7 @@ func initMaps(u *store.UserState) {
 	u.CostumeAwakenStatusUps = make(map[store.CostumeAwakenStatusKey]store.CostumeAwakenStatusUpState)
 	u.CostumeLotteryEffects = make(map[store.CostumeLotteryEffectKey]store.CostumeLotteryEffectState)
 	u.CostumeLotteryEffectPending = make(map[string]store.CostumeLotteryEffectPendingState)
+	u.CostumeLevelBonusSeenLevels = make(map[int32]int32)
 	u.Parts = make(map[string]store.PartsState)
 	u.PartsGroupNotes = make(map[int32]store.PartsGroupNoteState)
 	u.PartsPresets = make(map[int32]store.PartsPresetState)
@@ -511,6 +512,12 @@ func loadMapTables(l *userLoader, u *store.UserState) {
 		var v store.CostumeLotteryEffectPendingState
 		rows.Scan(&v.UserCostumeUuid, &v.SlotNumber, &v.OddsNumber, &v.LatestVersion)
 		u.CostumeLotteryEffectPending[v.UserCostumeUuid] = v
+	})
+
+	l.rows("user_costume_level_bonus_seen", `SELECT costume_id, seen_level FROM user_costume_level_bonus_seen WHERE user_id=?`, func(rows *rowScan) {
+		var costumeId, seenLevel int32
+		rows.Scan(&costumeId, &seenLevel)
+		u.CostumeLevelBonusSeenLevels[costumeId] = seenLevel
 	})
 
 	l.rows("user_parts", `SELECT user_parts_uuid, parts_id, level, parts_status_main_id, is_protected,

@@ -90,11 +90,12 @@ func costumeLevelBonusReleaseStatusRecords(user store.UserState) []map[string]an
 	records := make([]map[string]any, 0, len(costumeIds))
 	for _, costumeId := range costumeIds {
 		row := released[int32(costumeId)]
+		confirmed := min(costumebonus.ConfirmedLevel(masterRefs().costumeBonus, int32(costumeId), user.CostumeLevelBonusSeenLevels[int32(costumeId)]), row.Level)
 		records = append(records, map[string]any{
 			"userId":                 user.UserId,
 			"costumeId":              int32(costumeId),
 			"lastReleasedBonusLevel": row.Level,
-			"confirmedBonusLevel":    row.Level,
+			"confirmedBonusLevel":    confirmed,
 			"latestVersion":          row.LatestVersion,
 		})
 	}

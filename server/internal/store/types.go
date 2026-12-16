@@ -127,6 +127,7 @@ type UserState struct {
 	CostumeAwakenStatusUps      map[CostumeAwakenStatusKey]CostumeAwakenStatusUpState
 	CostumeLotteryEffects       map[CostumeLotteryEffectKey]CostumeLotteryEffectState
 	CostumeLotteryEffectPending map[string]CostumeLotteryEffectPendingState // key: userCostumeUuid
+	CostumeLevelBonusSeenLevels map[int32]int32                             // costumeId -> costume level up to which the level bonuses were seen
 	AutoSaleSettings            map[int32]AutoSaleSettingState
 	CharacterRebirths           map[int32]CharacterRebirthState
 	QuestAutoOrbit              QuestAutoOrbitState
@@ -328,6 +329,9 @@ func (u *UserState) EnsureMaps() {
 	}
 	if u.CostumeLotteryEffectPending == nil {
 		u.CostumeLotteryEffectPending = make(map[string]CostumeLotteryEffectPendingState)
+	}
+	if u.CostumeLevelBonusSeenLevels == nil {
+		u.CostumeLevelBonusSeenLevels = make(map[int32]int32)
 	}
 	if u.AutoSaleSettings == nil {
 		u.AutoSaleSettings = make(map[int32]AutoSaleSettingState)

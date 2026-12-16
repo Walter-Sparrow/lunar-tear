@@ -8,6 +8,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/campaign"
+	"lunar-tear/server/internal/costumebonus"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/masterdata"
@@ -527,6 +528,40 @@ func (s *CostumeServiceServer) ConfirmLotteryEffect(ctx context.Context, req *pb
 	}
 
 	return &pb.ConfirmLotteryEffectResponse{}, nil
+}
+
+func (s *CostumeServiceServer) RegisterLevelBonusConfirmed(ctx context.Context, req *pb.RegisterLevelBonusConfirmedRequest) (*pb.RegisterLevelBonusConfirmedResponse, error) {
+	log.Printf("[CostumeService] RegisterLevelBonusConfirmed: costumeId=%d level=%d", req.CostumeId, req.Level)
+
+	catalog := s.holder.Get().CostumeBonus
+	userId := CurrentUserId(ctx, s.users, s.sessions)
+
+	rejected := false
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		released, owned := costumebonus.ReleasedLevelsByCostumeId(catalog, user.Costumes)[req.CostumeId]
+		if !owned {
+			log.Printf("[CostumeService] RegisterLevelBonusConfirmed: costumeId=%d not owned", req.CostumeId)
+			rejected = true
+			return
+		}
+
+		confirmed := costumebonus.ConfirmedLevel(catalog, req.CostumeId, user.CostumeLevelBonusSeenLevels[req.CostumeId])
+		level, raised := costumebonus.RaiseConfirmedLevel(confirmed, req.Level, released.Level)
+		if !raised {
+			log.Printf("[CostumeService] RegisterLevelBonusConfirmed: costumeId=%d level=%d outside (%d, %d], unchanged", req.CostumeId, req.Level, confirmed, released.Level)
+			return
+		}
+
+		user.CostumeLevelBonusSeenLevels[req.CostumeId] = level
+	})
+	if err != nil {
+		return nil, fmt.Errorf("costume register level bonus confirmed: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
+
+	return &pb.RegisterLevelBonusConfirmedResponse{}, nil
 }
 
 func matchesRequiredMaterials(requested, required map[int32]int32) bool {

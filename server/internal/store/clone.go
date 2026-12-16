@@ -87,6 +87,7 @@ func CloneUserState(u UserState) UserState {
 	out.CostumeAwakenStatusUps = maps.Clone(u.CostumeAwakenStatusUps)
 	out.CostumeLotteryEffects = maps.Clone(u.CostumeLotteryEffects)
 	out.CostumeLotteryEffectPending = maps.Clone(u.CostumeLotteryEffectPending)
+	out.CostumeLevelBonusSeenLevels = maps.Clone(u.CostumeLevelBonusSeenLevels)
 	out.AutoSaleSettings = maps.Clone(u.AutoSaleSettings)
 	out.CharacterRebirths = maps.Clone(u.CharacterRebirths)
 	out.PvpWeeklyResults = maps.Clone(u.PvpWeeklyResults)

@@ -101,6 +101,7 @@ func registerServices(
 	pb.RegisterGachaServiceServer(srv, service.NewGachaServiceServer(userStore, userStore, holder))
 	pb.RegisterGiftServiceServer(srv, service.NewGiftServiceServer(userStore, userStore, holder))
 	pb.RegisterGamePlayServiceServer(srv, service.NewGameplayServiceServer())
+	pb.RegisterIndividualpopServiceServer(srv, service.NewIndividualpopServiceServer())
 	pb.RegisterGimmickServiceServer(srv, service.NewGimmickServiceServer(userStore, userStore, holder))
 	pb.RegisterQuestServiceServer(srv, service.NewQuestServiceServer(userStore, userStore, holder))
 	pb.RegisterNotificationServiceServer(srv, service.NewNotificationServiceServer(userStore, userStore, userStore))

@@ -275,6 +275,9 @@ func ChangedTables(before, after *store.UserState) []string {
 		add("IUserCostumeLotteryEffectStatusUp")
 		add("IUserCostumeLotteryEffectAbility")
 	}
+	if !mapsEqualStruct(before.CostumeLevelBonusSeenLevels, after.CostumeLevelBonusSeenLevels) {
+		add("IUserCostumeLevelBonusReleaseStatus")
+	}
 	if !mapsEqualStruct(before.CostumeLotteryEffectPending, after.CostumeLotteryEffectPending) {
 		add("IUserCostumeLotteryEffectPending")
 	}

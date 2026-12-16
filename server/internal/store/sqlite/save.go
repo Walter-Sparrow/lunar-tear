@@ -341,6 +341,12 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 			return err
 		}
 	}
+	for costumeId, seenLevel := range u.CostumeLevelBonusSeenLevels {
+		if err := exec(`INSERT INTO user_costume_level_bonus_seen (user_id, costume_id, seen_level) VALUES (?,?,?)`,
+			uid, costumeId, seenLevel); err != nil {
+			return err
+		}
+	}
 	for _, v := range u.Parts {
 		if err := exec(`INSERT INTO user_parts (user_id, user_parts_uuid, parts_id, level, parts_status_main_id, is_protected, acquisition_datetime, latest_version) VALUES (?,?,?,?,?,?,?,?)`,
 			uid, v.UserPartsUuid, v.PartsId, v.Level, v.PartsStatusMainId, boolToInt(v.IsProtected), v.AcquisitionDatetime, v.LatestVersion); err != nil {
@@ -1059,6 +1065,13 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 		func(v store.CostumeLotteryEffectPendingState) []any {
 			return []any{v.UserCostumeUuid, v.SlotNumber, v.OddsNumber, v.LatestVersion}
 		}, "user_costume_uuid, slot_number, odds_number, latest_version"); err != nil {
+		return err
+	}
+
+	if err := diffMapInt32(tx, uid, before.CostumeLevelBonusSeenLevels, after.CostumeLevelBonusSeenLevels, "user_costume_level_bonus_seen", "costume_id",
+		func(v int32) []any {
+			return []any{0, v}
+		}, "costume_id, seen_level"); err != nil {
 		return err
 	}
 

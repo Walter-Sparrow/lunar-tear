@@ -264,3 +264,36 @@ func TestLotteryAbilities(t *testing.T) {
 		t.Fatalf("ability effect leaked into status ups: %+v", status["u0"])
 	}
 }
+
+func TestRaiseConfirmedLevel(t *testing.T) {
+	cases := []struct {
+		name                           string
+		confirmed, requested, released int32
+		want                           int32
+		raised                         bool
+	}{
+		{"raises to released", 0, 50, 50, 50, true},
+		{"raises below released", 0, 1, 50, 1, true},
+		{"above released is ignored", 1, 60, 50, 1, false},
+		{"below confirmed is ignored", 50, 1, 70, 50, false},
+		{"equal to confirmed is ignored", 50, 50, 70, 50, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, raised := RaiseConfirmedLevel(tc.confirmed, tc.requested, tc.released)
+			if got != tc.want || raised != tc.raised {
+				t.Fatalf("got (%d, %v), want (%d, %v)", got, raised, tc.want, tc.raised)
+			}
+		})
+	}
+}
+
+func TestConfirmedLevelFollowsSeenLevel(t *testing.T) {
+	c := levelBonusCatalog()
+	cases := map[int32]int32{0: 0, 4: 0, 5: 5, 9: 5, 12: 10, 99: 25}
+	for seen, want := range cases {
+		if got := ConfirmedLevel(c, 1, seen); got != want {
+			t.Fatalf("seen %d: got %d, want %d", seen, got, want)
+		}
+	}
+}

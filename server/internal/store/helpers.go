@@ -311,6 +311,7 @@ func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMi
 		}
 	}
 	RecordPlayActivity(user, model.PlayHistoryTypeCharacterTypes, nowMillis)
+	delete(user.CostumeLevelBonusSeenLevels, costumeId)
 	key := uuid.New().String()
 	user.Costumes[key] = CostumeState{
 		UserCostumeUuid:     key,
