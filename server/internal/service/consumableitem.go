@@ -45,17 +45,7 @@ func (s *ConsumableItemServiceServer) UseEffectItem(ctx context.Context, req *pb
 			return
 		}
 
-		user.ConsumableItems[req.ConsumableItemId] -= req.Count
-		if user.ConsumableItems[req.ConsumableItemId] <= 0 {
-			delete(user.ConsumableItems, req.ConsumableItemId)
-		}
-
-		for _, effect := range catalog.Effects[req.ConsumableItemId] {
-			if !applyRecoveryEffect(cat, user, effect.EffectTargetType, effect.EffectValueType, effect.EffectValue, req.Count, nowMillis) {
-				log.Printf("[ConsumableItemService] UseEffectItem: unhandled effect targetType=%d valueType=%d value=%d itemId=%d",
-					effect.EffectTargetType, effect.EffectValueType, effect.EffectValue, req.ConsumableItemId)
-			}
-		}
+		useEffectItem(cat, user, req.ConsumableItemId, req.Count, nowMillis)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("consumable item use effect item: %w", err)

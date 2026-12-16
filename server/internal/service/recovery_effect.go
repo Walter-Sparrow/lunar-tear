@@ -1,6 +1,7 @@
 package service
 
 import (
+	"log"
 	"math"
 
 	"lunar-tear/server/internal/gameutil"
@@ -24,6 +25,20 @@ func applyRecoveryEffect(cat *runtime.Catalogs, user *store.UserState, targetTyp
 	}
 
 	return true
+}
+
+func useEffectItem(cat *runtime.Catalogs, user *store.UserState, consumableItemId, count int32, nowMillis int64) {
+	user.ConsumableItems[consumableItemId] -= count
+	if user.ConsumableItems[consumableItemId] <= 0 {
+		delete(user.ConsumableItems, consumableItemId)
+	}
+
+	for _, effect := range cat.ConsumableItem.Effects[consumableItemId] {
+		if !applyRecoveryEffect(cat, user, effect.EffectTargetType, effect.EffectValueType, effect.EffectValue, count, nowMillis) {
+			log.Printf("[UseEffectItem] unhandled effect targetType=%d valueType=%d value=%d itemId=%d",
+				effect.EffectTargetType, effect.EffectValueType, effect.EffectValue, consumableItemId)
+		}
+	}
 }
 
 // Half the int32 range leaves room for the recovered value to be added to the stored one.

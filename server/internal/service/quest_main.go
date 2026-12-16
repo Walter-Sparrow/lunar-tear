@@ -248,25 +248,46 @@ func (s *QuestServiceServer) FinishAutoOrbit(ctx context.Context, req *emptypb.E
 func (s *QuestServiceServer) SkipQuest(ctx context.Context, req *pb.SkipQuestRequest) (*pb.SkipQuestResponse, error) {
 	log.Printf("[QuestService] SkipQuest: questId=%d skipCount=%d useEffectItems=%d", req.QuestId, req.SkipCount, len(req.UseEffectItem))
 
+	skips := []*pb.SkipQuestInfo{{
+		QuestId:        req.QuestId,
+		QuestType:      req.QuestType,
+		QuestChapterId: req.QuestChapterId,
+		SkipCount:      req.SkipCount,
+	}}
+	drops, err := s.skipQuests(ctx, skips, req.UserDeckNumber, req.UseEffectItem)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.SkipQuestResponse{
+		DropReward:               toProtoRewards(drops),
+		UserStatusCampaignReward: []*pb.QuestReward{},
+	}, nil
+}
+
+func (s *QuestServiceServer) SkipQuestBulk(ctx context.Context, req *pb.SkipQuestBulkRequest) (*pb.SkipQuestBulkResponse, error) {
+	log.Printf("[QuestService] SkipQuestBulk: quests=%d useEffectItems=%d", len(req.SkipQuestInfo), len(req.UseEffectItem))
+
+	drops, err := s.skipQuests(ctx, req.SkipQuestInfo, req.UserDeckNumber, req.UseEffectItem)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.SkipQuestBulkResponse{
+		DropReward:               toProtoRewards(drops),
+		UserStatusCampaignReward: []*pb.QuestReward{},
+	}, nil
+}
+
+func (s *QuestServiceServer) skipQuests(ctx context.Context, skips []*pb.SkipQuestInfo, userDeckNumber int32, items []*pb.UseEffectItem) ([]questflow.RewardGrant, error) {
 	nowMillis := gametime.NowMillis()
-	engine := s.holder.Get().QuestHandler
+	cat := s.holder.Get()
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	var outcome questflow.FinishOutcome
+
+	var drops []questflow.RewardGrant
 	var rejected model.NetworkMessageCode
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		rejected = engine.CheckQuestSkip(user, req.QuestId, model.QuestType(req.QuestType), req.QuestChapterId, req.SkipCount, nowMillis)
-		if rejected == 0 && !canUseEffectItems(user, req.UseEffectItem) {
-			rejected = model.NetworkMessageCodeProcessFailed
-		}
-		if rejected != 0 {
-			return
-		}
-
-		for _, item := range req.UseEffectItem {
-			log.Printf("[QuestService] SkipQuest UseEffectItem: consumableItemId=%d count=%d", item.ConsumableItemId, item.Count)
-			user.ConsumableItems[item.ConsumableItemId] -= item.Count
-		}
-		outcome = engine.HandleQuestSkip(user, req.QuestId, model.QuestType(req.QuestType), req.QuestChapterId, req.UserDeckNumber, req.SkipCount, nowMillis)
+		drops, rejected = trySkipQuests(cat, user, skips, userDeckNumber, items, nowMillis)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("quest skip quest: %w", err)
@@ -275,10 +296,44 @@ func (s *QuestServiceServer) SkipQuest(ctx context.Context, req *pb.SkipQuestReq
 		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejected)
 	}
 
-	return &pb.SkipQuestResponse{
-		DropReward:               toProtoRewards(outcome.DropRewards),
-		UserStatusCampaignReward: []*pb.QuestReward{},
-	}, nil
+	return drops, nil
+}
+
+func trySkipQuests(cat *runtime.Catalogs, user *store.UserState, skips []*pb.SkipQuestInfo, userDeckNumber int32, items []*pb.UseEffectItem, nowMillis int64) ([]questflow.RewardGrant, model.NetworkMessageCode) {
+	if len(skips) == 0 || !canUseEffectItems(user, items) {
+		return nil, model.NetworkMessageCodeProcessFailed
+	}
+
+	probe := store.CloneUserState(*user)
+	if _, rejected := applyQuestSkips(cat, &probe, skips, userDeckNumber, items, nowMillis); rejected != 0 {
+		return nil, rejected
+	}
+
+	return applyQuestSkips(cat, user, skips, userDeckNumber, items, nowMillis)
+}
+
+func applyQuestSkips(cat *runtime.Catalogs, user *store.UserState, skips []*pb.SkipQuestInfo, userDeckNumber int32, items []*pb.UseEffectItem, nowMillis int64) ([]questflow.RewardGrant, model.NetworkMessageCode) {
+	engine := cat.QuestHandler
+	useEffectItems(cat, user, items, nowMillis)
+
+	var drops []questflow.RewardGrant
+	for _, skip := range skips {
+		questType := model.QuestType(skip.QuestType)
+		if rejected := engine.CheckQuestSkip(user, skip.QuestId, questType, skip.QuestChapterId, skip.SkipCount, nowMillis); rejected != 0 {
+			return nil, rejected
+		}
+
+		outcome := engine.HandleQuestSkip(user, skip.QuestId, questType, skip.QuestChapterId, userDeckNumber, skip.SkipCount, nowMillis)
+		drops = append(drops, outcome.DropRewards...)
+	}
+
+	return drops, 0
+}
+
+func useEffectItems(cat *runtime.Catalogs, user *store.UserState, items []*pb.UseEffectItem, nowMillis int64) {
+	for _, item := range items {
+		useEffectItem(cat, user, item.ConsumableItemId, item.Count, nowMillis)
+	}
 }
 
 func canUseEffectItems(user *store.UserState, items []*pb.UseEffectItem) bool {
