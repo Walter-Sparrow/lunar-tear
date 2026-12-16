@@ -120,11 +120,18 @@ func init() {
 		return s
 	})
 	register("IUserPortalCageStatus", func(user store.UserState) string {
+		startDatetime := user.PortalCageStatus.DropItemStartDatetime
+		dropItemCount := user.PortalCageStatus.CurrentDropItemCount
+		if fruit := masterRefs().portalCageFruit; fruit != nil {
+			startDatetime = fruit.StartMillis(user.PortalCageStatus, user.RegisterDatetime)
+			dropItemCount = fruit.Stock(user, gametime.NowMillis())
+		}
+
 		s, _ := utils.EncodeJSONMaps(map[string]any{
 			"userId":                user.UserId,
 			"isCurrentProgress":     user.PortalCageStatus.IsCurrentProgress,
-			"dropItemStartDatetime": user.PortalCageStatus.DropItemStartDatetime,
-			"currentDropItemCount":  user.PortalCageStatus.CurrentDropItemCount,
+			"dropItemStartDatetime": startDatetime,
+			"currentDropItemCount":  dropItemCount,
 			"latestVersion":         user.PortalCageStatus.LatestVersion,
 		})
 		return s

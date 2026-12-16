@@ -25,11 +25,12 @@ type MasterRefs struct {
 	hiddenGimmickSequences map[int32]bool
 	gimmickSequenceRanks   map[int32]int
 	birdGimmicks           map[int32]bool
+	portalCageFruit        *masterdata.PortalCageFruit
 }
 
 var masterRefsPtr atomic.Pointer[MasterRefs]
 
-func NewMasterRefs(h *questflow.QuestHandler, costumeBonus *masterdata.CostumeBonusCatalog, labyrinth *masterdata.LabyrinthCatalog) *MasterRefs {
+func NewMasterRefs(h *questflow.QuestHandler, costumeBonus *masterdata.CostumeBonusCatalog, labyrinth *masterdata.LabyrinthCatalog, portalCageFruit *masterdata.PortalCageFruit) *MasterRefs {
 	return &MasterRefs{
 		questHandler:           h,
 		costumeBonus:           costumeBonus,
@@ -41,6 +42,7 @@ func NewMasterRefs(h *questflow.QuestHandler, costumeBonus *masterdata.CostumeBo
 		hiddenGimmickSequences: masterdata.LoadHiddenGimmickSequenceIDs(),
 		gimmickSequenceRanks:   masterdata.LoadGimmickSequenceRanks(),
 		birdGimmicks:           masterdata.LoadBirdGimmickIDs(),
+		portalCageFruit:        portalCageFruit,
 	}
 }
 

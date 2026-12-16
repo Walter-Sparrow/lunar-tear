@@ -49,6 +49,7 @@ type Catalogs struct {
 	Weapon            *masterdata.WeaponCatalog
 	Explore           *masterdata.ExploreCatalog
 	Gimmick           *masterdata.GimmickCatalog
+	PortalCageFruit   *masterdata.PortalCageFruit
 	CharacterBoard    *masterdata.CharacterBoardCatalog
 	CharacterRebirth  *masterdata.CharacterRebirthCatalog
 	Companion         *masterdata.CompanionCatalog

@@ -90,6 +90,11 @@ func buildCatalogs() (*Catalogs, error) {
 
 	gachaHandler := gacha.NewGachaHandler(gachaPool, gameConfig, questHandler.Granter, medalInfo, dupExchange)
 
+	portalCageFruit, err := masterdata.LoadPortalCageFruit()
+	if err != nil {
+		return nil, fmt.Errorf("load portal cage fruit: %w", err)
+	}
+
 	conditionResolver, err := masterdata.LoadConditionResolver()
 	if err != nil {
 		return nil, fmt.Errorf("load condition resolver: %w", err)
@@ -233,7 +238,8 @@ func buildCatalogs() (*Catalogs, error) {
 		DeckPower:         deckPowerCatalog,
 		Campaign:          campaignCatalog,
 		Mission:           missionCatalog,
-		UserdataRefs:      userdata.NewMasterRefs(questHandler, costumeBonusCatalog, labyrinthCatalog),
+		UserdataRefs:      userdata.NewMasterRefs(questHandler, costumeBonusCatalog, labyrinthCatalog, portalCageFruit),
+		PortalCageFruit:   portalCageFruit,
 		QuestHandler:      questHandler,
 		GachaHandler:      gachaHandler,
 	}, nil
