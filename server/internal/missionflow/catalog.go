@@ -327,6 +327,16 @@ func (c *Catalog) ServedCount() int {
 	return len(c.missions)
 }
 
+func (c *Catalog) ServedIds() []int32 {
+	ids := make([]int32, 0, len(c.missions))
+	for _, m := range c.missions {
+		ids = append(ids, m.id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+
+	return ids
+}
+
 func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdata.EntityMMissionUnlockCondition) (unlock, bool) {
 	if row.MissionUnlockConditionDetailGroupId != 0 {
 		return unlock{}, false
