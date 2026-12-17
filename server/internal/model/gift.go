@@ -9,6 +9,8 @@ const (
 
 	GiftTextIdPossessionLimitOverflow GiftTextId = 11
 
+	GiftTextIdPanelMission GiftTextId = 25
+
 	GiftTextIdPremiumShopOverflow  GiftTextId = 31
 	GiftTextIdExchangeShopOverflow GiftTextId = 32
 )

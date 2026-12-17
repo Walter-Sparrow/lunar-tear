@@ -134,6 +134,9 @@ func ChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualStruct(before.MissionPassPoints, after.MissionPassPoints) {
 		add("IUserMissionPassPoint")
 	}
+	if !mapsEqualStruct(before.WebviewPanelMissions, after.WebviewPanelMissions) {
+		add("IUserWebviewPanelMission")
+	}
 	if !mapsEqualStruct(before.Characters, after.Characters) {
 		add("IUserCharacter")
 	}

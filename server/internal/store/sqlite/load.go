@@ -57,6 +57,7 @@ func initMaps(u *store.UserState) {
 	u.QuestMissions = make(map[store.QuestMissionKey]store.UserQuestMissionState)
 	u.Missions = make(map[int32]store.UserMissionState)
 	u.MissionPassPoints = make(map[int32]store.UserMissionPassPointState)
+	u.WebviewPanelMissions = make(map[int32]store.UserWebviewPanelMissionState)
 	u.WeaponStories = make(map[int32]store.WeaponStoryState)
 	u.WeaponNotes = make(map[int32]store.WeaponNoteState)
 	u.WeaponSkills = make(map[string][]store.WeaponSkillState)
@@ -426,6 +427,13 @@ func loadMapTables(l *userLoader, u *store.UserState) {
 		rows.Scan(&v.MissionPassId, &v.Point, &v.PremiumRewardReceivedLevel,
 			&v.NoPremiumRewardReceivedLevel, &v.LatestVersion)
 		u.MissionPassPoints[v.MissionPassId] = v
+	})
+
+	l.rows("user_webview_panel_missions", `SELECT webview_panel_mission_page_id, reward_receive_datetime, latest_version
+		FROM user_webview_panel_missions WHERE user_id=?`, func(rows *rowScan) {
+		var v store.UserWebviewPanelMissionState
+		rows.Scan(&v.WebviewPanelMissionPageId, &v.RewardReceiveDatetime, &v.LatestVersion)
+		u.WebviewPanelMissions[v.WebviewPanelMissionPageId] = v
 	})
 
 	l.rows("user_tutorials", `SELECT tutorial_type, progress_phase, choice_id, latest_version

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -22,7 +23,13 @@ func main() {
 	listen := flag.String("listen", "0.0.0.0:8080", "local bind address (host:port)")
 	publicAddr := flag.String("public-addr", "127.0.0.1:8080", "externally-reachable host:port used for list.bin URL rewriting")
 	assetsDir := flag.String("assets-dir", ".", "root directory containing the assets/ tree")
+	gameWebURL := flag.String("game-web-url", "http://127.0.0.1:8083", "lunar-tear panel mission web API base URL that /web/api/panelmission/ requests are forwarded to")
 	flag.Parse()
+
+	gameWebTarget, err := url.Parse(*gameWebURL)
+	if err != nil {
+		log.Fatalf("invalid --game-web-url: %v", err)
+	}
 
 	// Build resourcesBaseURL from public-addr (must be exactly 43 chars to fit in list.bin protobuf).
 	prefix := "http://" + *publicAddr + "/"
@@ -34,7 +41,7 @@ func main() {
 		resourcesBaseURL = prefix + strings.Repeat("r", padLen)
 	}
 
-	octoServer := service.NewOctoHTTPServer(resourcesBaseURL, *assetsDir)
+	octoServer := service.NewOctoHTTPServer(resourcesBaseURL, *assetsDir, gameWebTarget)
 	h2s := &http2.Server{}
 	handler := h2c.NewHandler(octoServer.Handler(), h2s)
 

@@ -117,6 +117,7 @@ func SeedUserState(userId int64, uuid string, nowMillis int64, platform model.Cl
 		PlayActivity:                make(map[playhistory.ActivityKey]int64),
 		WeaponStories:               make(map[int32]WeaponStoryState),
 		MissionPassPoints:           make(map[int32]UserMissionPassPointState),
+		WebviewPanelMissions:        make(map[int32]UserWebviewPanelMissionState),
 		Missions: map[int32]UserMissionState{
 			starterMissionId: {
 				MissionId:                 starterMissionId,

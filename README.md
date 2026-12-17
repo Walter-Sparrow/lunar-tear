@@ -187,8 +187,10 @@ make dev ARGS="--grpc.listen 0.0.0.0:9000 --grpc.public-addr 10.0.2.2:9000"
 | `--auth.db`          | `db/auth.db`            | auth-server SQLite database path                                                                                     |
 | `--cdn.listen`       | `0.0.0.0:8080`          | octo-cdn local bind address                                                                                          |
 | `--cdn.public-addr`  | `10.0.2.2:8080`         | octo-cdn externally-reachable addr                                                                                   |
+| `--cdn.game-web-url` | _(from `grpc.web-listen`)_ | lunar-tear panel mission web API base URL that octo-cdn forwards to                                               |
 | `--grpc.listen`      | `0.0.0.0:8003`          | lunar-tear gRPC listen address                                                                                       |
 | `--grpc.public-addr` | `10.0.2.2:8003`         | lunar-tear externally-reachable addr                                                                                 |
+| `--grpc.web-listen`  | `127.0.0.1:8083`        | lunar-tear panel mission web API listen address                                                                      |
 | `--grpc.octo-url`    | `http://10.0.2.2:8080`  | Octo CDN base URL passed to lunar-tear                                                                               |
 | `--grpc.auth-url`    | `http://localhost:3000` | auth server base URL passed to lunar-tear                                                                            |
 | `--no-register`      | `false`                 | disable new user registrations (only already registered users can connect).                                          |
@@ -202,6 +204,7 @@ make dev ARGS="--grpc.listen 0.0.0.0:9000 --grpc.public-addr 10.0.2.2:9000"
 | gRPC     | 443  | `lunar-tear`  | default; configurable with `--listen` (requires patched client)                                                  |
 | HTTP     | 8080 | `octo-cdn`    | Octo asset API + game web pages                                                                                  |
 | HTTP     | 8082 | `lunar-tear`  | admin webhook (`/api/admin/master-data/reload`); loopback by default, only binds when `LUNAR_ADMIN_TOKEN` is set |
+| HTTP     | 8083 | `lunar-tear`  | panel mission (Anecdote) web API; loopback by default, reached through `octo-cdn` (`--game-web-url`)             |
 | HTTP     | 3000 | `auth-server` | account registration and login                                                                                   |
 
 ### Game Server Flags (`lunar-tear`)
@@ -214,6 +217,7 @@ make dev ARGS="--grpc.listen 0.0.0.0:9000 --grpc.public-addr 10.0.2.2:9000"
 | `--db`           | `db/game.db`     | SQLite database path                                                        |
 | `--auth-url`     | _(empty)_        | Auth server base URL (e.g. `http://localhost:3000`)                         |
 | `--admin-listen` | `127.0.0.1:8082` | Admin webhook listen address. Only binds when `LUNAR_ADMIN_TOKEN` is set.   |
+| `--web-listen`   | `127.0.0.1:8083` | Panel mission (Anecdote) web API listen address, reached through the CDN.   |
 | `--no-register`  | `false`          | Disable new user registrations (only already registered users can connect). |
 
 ### Live Master Data Reload
@@ -243,6 +247,7 @@ Security defaults are fail-closed:
 | `--listen`      | `0.0.0.0:8080`   | local bind address                                        |
 | `--public-addr` | `127.0.0.1:8080` | externally-reachable address (used in list.bin rewriting) |
 | `--assets-dir`  | `.`              | root directory containing the `assets/` tree              |
+| `--game-web-url` | `http://127.0.0.1:8083` | game server panel mission web API that `/web/api/panelmission/` is forwarded to |
 
 ### Docker
 
@@ -272,6 +277,7 @@ The game server is configured via environment variables in the compose file:
 | `LUNAR_OCTO_URL`     | CDN base URL the client uses for assets                                               |
 | `LUNAR_AUTH_URL`     | Auth server base URL (optional)                                                       |
 | `LUNAR_ADMIN_LISTEN` | Admin webhook bind address inside the container (compose default: `0.0.0.0:8082`)     |
+| `LUNAR_WEB_LISTEN`   | Panel mission web API bind address inside the container (compose default: `0.0.0.0:8083`, not published) |
 | `LUNAR_ADMIN_TOKEN`  | Bearer token for the admin webhook. **The webhook does not bind unless this is set.** |
 
 Auth is optional — if `LUNAR_AUTH_URL` is unset the game server starts without it. The admin webhook is published to `127.0.0.1:8082` on the host so the master-data reload endpoint stays loopback-only by default; set `LUNAR_ADMIN_TOKEN` (e.g. via a `.env` file) before bringing the stack up.

@@ -24,6 +24,7 @@ func main() {
 	octoURL := flag.String("octo-url", "", "Octo CDN base URL the client will use for assets (e.g. http://10.0.2.2:8080)")
 	authURL := flag.String("auth-url", "", "Auth server base URL for Facebook token validation (e.g. http://localhost:3000)")
 	adminListen := flag.String("admin-listen", "127.0.0.1:8082", "admin webhook listen address (host:port). Loopback by default; only binds when LUNAR_ADMIN_TOKEN is set.")
+	webListen := flag.String("web-listen", "127.0.0.1:8083", "panel mission web API listen address (host:port); octo-cdn forwards /web/api/panelmission/ requests here")
 	noRegister := flag.Bool("no-register", false, "Disallow new account registrations for clients, when present. Default = false")
 	flag.Parse()
 
@@ -55,10 +56,13 @@ func main() {
 
 	startAdmin(*adminListen, holder)
 
+	webServer := startWeb(*webListen, userStore, userStore, holder)
+
 	<-ctx.Done()
 	log.Println("shutting down...")
 
 	grpcServer.GracefulStop()
+	webServer.Shutdown(context.Background())
 	database.Checkpoint(db)
 
 	log.Println("shutdown complete")

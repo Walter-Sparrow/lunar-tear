@@ -271,6 +271,12 @@ func writeUserState(tx *sql.Tx, uid int64, u *store.UserState) error {
 			return err
 		}
 	}
+	for _, v := range u.WebviewPanelMissions {
+		if err := exec(`INSERT INTO user_webview_panel_missions (user_id, webview_panel_mission_page_id, reward_receive_datetime, latest_version) VALUES (?,?,?,?)`,
+			uid, v.WebviewPanelMissionPageId, v.RewardReceiveDatetime, v.LatestVersion); err != nil {
+			return err
+		}
+	}
 	for _, v := range u.Tutorials {
 		if err := exec(`INSERT INTO user_tutorials (user_id, tutorial_type, progress_phase, choice_id, latest_version) VALUES (?,?,?,?,?)`,
 			uid, v.TutorialType, v.ProgressPhase, v.ChoiceId, v.LatestVersion); err != nil {
@@ -971,6 +977,12 @@ func diffAndSave(tx *sql.Tx, uid int64, before, after *store.UserState) error {
 		func(v store.UserMissionPassPointState) []any {
 			return []any{v.MissionPassId, v.Point, v.PremiumRewardReceivedLevel, v.NoPremiumRewardReceivedLevel, v.LatestVersion}
 		}, "mission_pass_id, point, premium_reward_received_level, no_premium_reward_received_level, latest_version"); err != nil {
+		return err
+	}
+	if err := diffMapInt32(tx, uid, before.WebviewPanelMissions, after.WebviewPanelMissions, "user_webview_panel_missions", "webview_panel_mission_page_id",
+		func(v store.UserWebviewPanelMissionState) []any {
+			return []any{v.WebviewPanelMissionPageId, v.RewardReceiveDatetime, v.LatestVersion}
+		}, "webview_panel_mission_page_id, reward_receive_datetime, latest_version"); err != nil {
 		return err
 	}
 	if err := diffMapInt32(tx, uid, before.Tutorials, after.Tutorials, "user_tutorials", "tutorial_type",

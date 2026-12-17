@@ -8,3 +8,14 @@ const (
 	LanguageTypeEn      LanguageType = 2
 	LanguageTypeKo      LanguageType = 3
 )
+
+func LanguageTypeFromName(name string) LanguageType {
+	switch name {
+	case "Japanese":
+		return LanguageTypeJa
+	case "Korean":
+		return LanguageTypeKo
+	}
+
+	return LanguageTypeEn
+}

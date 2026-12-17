@@ -28,40 +28,41 @@ import (
 // handler the server needs at runtime. A new *Catalogs is built from scratch
 // on every reload and atomically published via Holder.
 type Catalogs struct {
-	MasterDataStamp   uint64
-	GameConfig        *masterdata.GameConfig
-	Parts             *masterdata.PartsCatalog
-	Quest             *masterdata.QuestCatalog
-	GachaEntries      []store.GachaCatalogEntry
-	GachaMedals       map[int32]masterdata.GachaMedalInfo
-	GachaPool         *masterdata.GachaCatalog
-	Shop              *masterdata.ShopCatalog
-	DupExchange       map[int32][]model.DupExchangeEntry
-	ConditionResolver *masterdata.ConditionResolver
-	CageOrnament      *masterdata.CageOrnamentCatalog
-	LoginBonus        *masterdata.LoginBonusCatalog
-	CharacterViewer   *masterdata.CharacterViewerCatalog
-	Omikuji           *masterdata.OmikujiCatalog
-	Material          *masterdata.MaterialCatalog
-	ConsumableItem    *masterdata.ConsumableItemCatalog
-	Costume           *masterdata.CostumeCatalog
-	CostumeBonus      *masterdata.CostumeBonusCatalog
-	Weapon            *masterdata.WeaponCatalog
-	Explore           *masterdata.ExploreCatalog
-	Gimmick           *masterdata.GimmickCatalog
-	PortalCageFruit   *masterdata.PortalCageFruit
-	CharacterBoard    *masterdata.CharacterBoardCatalog
-	CharacterRebirth  *masterdata.CharacterRebirthCatalog
-	Companion         *masterdata.CompanionCatalog
-	SideStory         *masterdata.SideStoryCatalog
-	BigHunt           *masterdata.BigHuntCatalog
-	Tower             *masterdata.TowerCatalog
-	Labyrinth         *masterdata.LabyrinthCatalog
-	Pvp               *masterdata.PvpCatalog
-	PvpOpponent       *masterdata.PvpOpponentCatalog
-	DeckPower         *masterdata.DeckPowerCatalog
-	Campaign          *campaign.Catalog
-	Mission           *missionflow.Catalog
+	MasterDataStamp     uint64
+	GameConfig          *masterdata.GameConfig
+	Parts               *masterdata.PartsCatalog
+	Quest               *masterdata.QuestCatalog
+	GachaEntries        []store.GachaCatalogEntry
+	GachaMedals         map[int32]masterdata.GachaMedalInfo
+	GachaPool           *masterdata.GachaCatalog
+	Shop                *masterdata.ShopCatalog
+	DupExchange         map[int32][]model.DupExchangeEntry
+	ConditionResolver   *masterdata.ConditionResolver
+	CageOrnament        *masterdata.CageOrnamentCatalog
+	LoginBonus          *masterdata.LoginBonusCatalog
+	CharacterViewer     *masterdata.CharacterViewerCatalog
+	Omikuji             *masterdata.OmikujiCatalog
+	Material            *masterdata.MaterialCatalog
+	ConsumableItem      *masterdata.ConsumableItemCatalog
+	Costume             *masterdata.CostumeCatalog
+	CostumeBonus        *masterdata.CostumeBonusCatalog
+	Weapon              *masterdata.WeaponCatalog
+	Explore             *masterdata.ExploreCatalog
+	Gimmick             *masterdata.GimmickCatalog
+	PortalCageFruit     *masterdata.PortalCageFruit
+	CharacterBoard      *masterdata.CharacterBoardCatalog
+	CharacterRebirth    *masterdata.CharacterRebirthCatalog
+	Companion           *masterdata.CompanionCatalog
+	SideStory           *masterdata.SideStoryCatalog
+	BigHunt             *masterdata.BigHuntCatalog
+	Tower               *masterdata.TowerCatalog
+	Labyrinth           *masterdata.LabyrinthCatalog
+	Pvp                 *masterdata.PvpCatalog
+	PvpOpponent         *masterdata.PvpOpponentCatalog
+	DeckPower           *masterdata.DeckPowerCatalog
+	Campaign            *campaign.Catalog
+	Mission             *missionflow.Catalog
+	WebviewPanelMission *masterdata.WebviewPanelMissionCatalog
 
 	UserdataRefs *userdata.MasterRefs
 	QuestHandler *questflow.QuestHandler

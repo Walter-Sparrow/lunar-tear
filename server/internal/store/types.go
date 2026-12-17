@@ -82,6 +82,7 @@ type UserState struct {
 	QuestMissions            map[QuestMissionKey]UserQuestMissionState
 	Missions                 map[int32]UserMissionState
 	MissionPassPoints        map[int32]UserMissionPassPointState
+	WebviewPanelMissions     map[int32]UserWebviewPanelMissionState
 	WeaponStories            map[int32]WeaponStoryState
 	Gimmick                  GimmickState
 	CageOrnamentRewards      map[int32]CageOrnamentRewardState
@@ -229,6 +230,9 @@ func (u *UserState) EnsureMaps() {
 	}
 	if u.MissionPassPoints == nil {
 		u.MissionPassPoints = make(map[int32]UserMissionPassPointState)
+	}
+	if u.WebviewPanelMissions == nil {
+		u.WebviewPanelMissions = make(map[int32]UserWebviewPanelMissionState)
 	}
 	if u.WeaponStories == nil {
 		u.WeaponStories = make(map[int32]WeaponStoryState)
@@ -900,6 +904,12 @@ type UserMissionPassPointState struct {
 	PremiumRewardReceivedLevel   int32
 	NoPremiumRewardReceivedLevel int32
 	LatestVersion                int64
+}
+
+type UserWebviewPanelMissionState struct {
+	WebviewPanelMissionPageId int32
+	RewardReceiveDatetime     int64
+	LatestVersion             int64
 }
 
 type WeaponStoryState struct {

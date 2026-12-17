@@ -11,6 +11,7 @@ services:
       LUNAR_OCTO_URL: http://cdn:8080
       LUNAR_AUTH_URL: http://auth:3000
       LUNAR_ADMIN_LISTEN: 0.0.0.0:8082
+      LUNAR_WEB_LISTEN: 0.0.0.0:8083
       LUNAR_ADMIN_TOKEN: ${LUNAR_ADMIN_TOKEN:-}
     volumes:
       - ./db:/opt/lunar-tear/db
@@ -28,7 +29,7 @@ services:
       dockerfile: Dockerfile.cdn
     image: kretts/octo-cdn:latest
     restart: unless-stopped
-    command: ["--listen", "0.0.0.0:8080", "--public-addr", "10.0.2.2:8080"]
+    command: ["--listen", "0.0.0.0:8080", "--public-addr", "10.0.2.2:8080", "--game-web-url", "http://server:8083"]
     volumes:
       - ./assets:/opt/octo-cdn/assets
     ports:

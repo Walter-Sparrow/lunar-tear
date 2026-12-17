@@ -285,3 +285,55 @@ func TestNewTimingTracksTermStartForPassOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestWebviewPageUnlock(t *testing.T) {
+	gate := unlock{conditionType: model.MissionUnlockConditionTypeWebviewPanelMissionClearByPageNumber, value: 3}
+
+	tests := []struct {
+		name  string
+		pages map[int32]store.UserWebviewPanelMissionState
+		want  bool
+	}{
+		{"no page row", nil, false},
+		{"row without a receive datetime", map[int32]store.UserWebviewPanelMissionState{3: {WebviewPanelMissionPageId: 3}}, false},
+		{"another page received", map[int32]store.UserWebviewPanelMissionState{4: {RewardReceiveDatetime: 5}}, false},
+		{"page received", map[int32]store.UserWebviewPanelMissionState{3: {RewardReceiveDatetime: 5}}, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user := &store.UserState{WebviewPanelMissions: tt.pages}
+			if got := gate.satisfied(user); got != tt.want {
+				t.Fatalf("satisfied = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWebviewDetailGroupUnlock(t *testing.T) {
+	mission := &servedMission{earlierPageIds: []int32{1, 2}}
+
+	tests := []struct {
+		name  string
+		pages map[int32]store.UserWebviewPanelMissionState
+		want  bool
+	}{
+		{"no page received", nil, false},
+		{"only the first page received", map[int32]store.UserWebviewPanelMissionState{1: {RewardReceiveDatetime: 5}}, false},
+		{"every earlier page received", map[int32]store.UserWebviewPanelMissionState{1: {RewardReceiveDatetime: 5}, 2: {RewardReceiveDatetime: 6}}, true},
+		{"later page does not count", map[int32]store.UserWebviewPanelMissionState{3: {RewardReceiveDatetime: 5}}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user := &store.UserState{WebviewPanelMissions: tt.pages}
+			if got := mission.earlierPagesReceived(user); got != tt.want {
+				t.Fatalf("satisfied = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	if !(&servedMission{}).earlierPagesReceived(&store.UserState{}) {
+		t.Fatal("first page missions without a detail group must be unlocked")
+	}
+}

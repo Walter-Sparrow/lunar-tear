@@ -199,48 +199,55 @@ func buildCatalogs() (*Catalogs, error) {
 		return nil, fmt.Errorf("load deck power catalog: %w", err)
 	}
 
-	missionCatalog, err := missionflow.Load(characterBoardCatalog, questCatalog, shopCatalog, exploreCatalog, costumeCatalog, gachaEntries, gameConfig.ConsumableItemIdForGold)
+	webviewPanelMissionCatalog, err := masterdata.LoadWebviewPanelMissionCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load webview panel mission catalog: %w", err)
+	}
+	log.Printf("webview panel mission catalog loaded: %d anecdotes, %d pages, pages missing from the footage file: %v", len(webviewPanelMissionCatalog.Anecdotes), len(webviewPanelMissionCatalog.Pages), webviewPanelMissionCatalog.MissingFootage)
+
+	missionCatalog, err := missionflow.Load(characterBoardCatalog, questCatalog, shopCatalog, exploreCatalog, costumeCatalog, gachaEntries, webviewPanelMissionCatalog, gameConfig.ConsumableItemIdForGold)
 	if err != nil {
 		return nil, fmt.Errorf("load mission catalog: %w", err)
 	}
 	log.Printf("mission catalog loaded: %d served missions", missionCatalog.ServedCount())
 
 	return &Catalogs{
-		GameConfig:        gameConfig,
-		Parts:             partsCatalog,
-		Quest:             questCatalog,
-		GachaEntries:      gachaEntries,
-		GachaMedals:       medalInfo,
-		GachaPool:         gachaPool,
-		Shop:              shopCatalog,
-		DupExchange:       dupExchange,
-		ConditionResolver: conditionResolver,
-		CageOrnament:      cageOrnamentCatalog,
-		LoginBonus:        loginBonusCatalog,
-		CharacterViewer:   characterViewerCatalog,
-		Omikuji:           omikujiCatalog,
-		Material:          materialCatalog,
-		ConsumableItem:    consumableItemCatalog,
-		Costume:           costumeCatalog,
-		CostumeBonus:      costumeBonusCatalog,
-		Weapon:            weaponCatalog,
-		Explore:           exploreCatalog,
-		Gimmick:           gimmickCatalog,
-		CharacterBoard:    characterBoardCatalog,
-		CharacterRebirth:  characterRebirthCatalog,
-		Companion:         companionCatalog,
-		SideStory:         sideStoryCatalog,
-		BigHunt:           bigHuntCatalog,
-		Tower:             towerCatalog,
-		Labyrinth:         labyrinthCatalog,
-		Pvp:               pvpCatalog,
-		PvpOpponent:       pvpOpponentCatalog,
-		DeckPower:         deckPowerCatalog,
-		Campaign:          campaignCatalog,
-		Mission:           missionCatalog,
-		UserdataRefs:      userdata.NewMasterRefs(questHandler, costumeBonusCatalog, labyrinthCatalog, portalCageFruit),
-		PortalCageFruit:   portalCageFruit,
-		QuestHandler:      questHandler,
-		GachaHandler:      gachaHandler,
+		GameConfig:          gameConfig,
+		Parts:               partsCatalog,
+		Quest:               questCatalog,
+		GachaEntries:        gachaEntries,
+		GachaMedals:         medalInfo,
+		GachaPool:           gachaPool,
+		Shop:                shopCatalog,
+		DupExchange:         dupExchange,
+		ConditionResolver:   conditionResolver,
+		CageOrnament:        cageOrnamentCatalog,
+		LoginBonus:          loginBonusCatalog,
+		CharacterViewer:     characterViewerCatalog,
+		Omikuji:             omikujiCatalog,
+		Material:            materialCatalog,
+		ConsumableItem:      consumableItemCatalog,
+		Costume:             costumeCatalog,
+		CostumeBonus:        costumeBonusCatalog,
+		Weapon:              weaponCatalog,
+		Explore:             exploreCatalog,
+		Gimmick:             gimmickCatalog,
+		CharacterBoard:      characterBoardCatalog,
+		CharacterRebirth:    characterRebirthCatalog,
+		Companion:           companionCatalog,
+		SideStory:           sideStoryCatalog,
+		BigHunt:             bigHuntCatalog,
+		Tower:               towerCatalog,
+		Labyrinth:           labyrinthCatalog,
+		Pvp:                 pvpCatalog,
+		PvpOpponent:         pvpOpponentCatalog,
+		DeckPower:           deckPowerCatalog,
+		Campaign:            campaignCatalog,
+		Mission:             missionCatalog,
+		WebviewPanelMission: webviewPanelMissionCatalog,
+		UserdataRefs:        userdata.NewMasterRefs(questHandler, costumeBonusCatalog, labyrinthCatalog, portalCageFruit),
+		PortalCageFruit:     portalCageFruit,
+		QuestHandler:        questHandler,
+		GachaHandler:        gachaHandler,
 	}, nil
 }

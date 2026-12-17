@@ -41,6 +41,7 @@ func isServedCategory(category model.MissionCategoryType) bool {
 	switch category {
 	case model.MissionCategoryTypeDaily,
 		model.MissionCategoryTypeChallenge,
+		model.MissionCategoryTypeWebviewMission,
 		model.MissionCategoryTypeSpecial,
 		model.MissionCategoryTypeMissionPassDaily,
 		model.MissionCategoryTypeMissionPassSpecial,

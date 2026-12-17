@@ -5,13 +5,18 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+
+	"lunar-tear/server/web"
 )
 
 const termsVersionMarker = "###123###"
@@ -44,30 +49,6 @@ const informationPage = `<!DOCTYPE html>
 </body>
 </html>`
 
-const panelMissionPage = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel Missions</title>
-<style>
-  body { margin:0; padding:48px 20px; font-family:"Noto Sans",sans-serif;
-         background:#0a0a0f; color:#d4cfc6; text-align:center; }
-  h1   { font-size:1.3em; letter-spacing:.15em; color:#e8e0d0; margin-bottom:6px; }
-  .sub { font-size:.75em; color:#888; margin-bottom:28px; }
-  .sep { width:60px; border:none; border-top:1px solid #333; margin:24px auto; }
-  p    { font-size:.85em; line-height:1.6; color:#999; max-width:340px; margin:0 auto; }
-</style>
-</head>
-<body>
-  <h1>PANEL MISSIONS</h1>
-  <div class="sub">Card Stories</div>
-  <hr class="sep">
-  <p>All panel missions are cleared.</p>
-  <p>Their Card Stories are available in Library &rsaquo; Extra Stories.</p>
-</body>
-</html>`
-
 // resourcesURLOriginal is the base URL embedded in list.bin; must be replaced with same-length (43 bytes) when rewriting.
 const resourcesURLOriginal = "https://resources.app.nierreincarnation.com"
 
@@ -77,6 +58,8 @@ type OctoHTTPServer struct {
 	BaseDir          string // root directory containing the assets/ tree; empty means current directory
 	revisions        *revisionTracker
 	resolver         *assetResolver
+	gameWebProxy     *httputil.ReverseProxy
+	panelMissionFS   fs.FS
 }
 
 func staticPageLanguage(path string) string {
@@ -149,13 +132,20 @@ func fileMD5Hex(path string, info os.FileInfo) (string, error) {
 	return sum, nil
 }
 
-func NewOctoHTTPServer(resourcesBaseURL, baseDir string) *OctoHTTPServer {
+func NewOctoHTTPServer(resourcesBaseURL, baseDir string, gameWebURL *url.URL) *OctoHTTPServer {
+	panelMissionFS, err := fs.Sub(web.PanelMission, "panelmission")
+	if err != nil {
+		log.Fatalf("panel mission web files: %v", err)
+	}
+
 	s := &OctoHTTPServer{
 		mux:              http.NewServeMux(),
 		ResourcesBaseURL: resourcesBaseURL,
 		BaseDir:          baseDir,
 		revisions:        newRevisionTracker(),
 		resolver:         newAssetResolver(baseDir),
+		gameWebProxy:     httputil.NewSingleHostReverseProxy(gameWebURL),
+		panelMissionFS:   panelMissionFS,
 	}
 	s.resolver.Prewarm("0", platformAndroid)
 	s.resolver.Prewarm("0", platformIOS)
@@ -480,10 +470,24 @@ func (s *OctoHTTPServer) handleWebAPI(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 
-	if strings.Contains(path, "panelmission") {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write([]byte(panelMissionPage))
+	if strings.HasPrefix(path, "/web/api/panelmission/") {
+		s.gameWebProxy.ServeHTTP(w, r)
+		return
+	}
+
+	if strings.HasPrefix(path, "/web/panelmission-static/") {
+		http.StripPrefix("/web/panelmission-static/", http.FileServerFS(s.panelMissionFS)).ServeHTTP(w, r)
+		return
+	}
+
+	if strings.HasPrefix(path, "/web/panelmission-assets/") {
+		root := http.Dir(filepath.Join(s.BaseDir, "assets", "web", "panelmission"))
+		http.StripPrefix("/web/panelmission-assets/", http.FileServer(root)).ServeHTTP(w, r)
+		return
+	}
+
+	if strings.Contains(path, "/panelmission/") {
+		http.ServeFileFS(w, r, s.panelMissionFS, "index.html")
 		return
 	}
 

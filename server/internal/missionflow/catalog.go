@@ -41,6 +41,8 @@ type servedMission struct {
 	source        conditionSource
 	possessions   []possession
 
+	earlierPageIds []int32
+
 	countsAfterClear bool
 }
 
@@ -69,7 +71,7 @@ type Catalog struct {
 	challengeMissionIds map[int32]struct{}
 }
 
-func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, explore *masterdata.ExploreCatalog, costumes *masterdata.CostumeCatalog, gachaEntries []store.GachaCatalogEntry, goldItemId int32) (*Catalog, error) {
+func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, explore *masterdata.ExploreCatalog, costumes *masterdata.CostumeCatalog, gachaEntries []store.GachaCatalogEntry, webview *masterdata.WebviewPanelMissionCatalog, goldItemId int32) (*Catalog, error) {
 	missions, err := utils.ReadTable[masterdata.EntityMMission]("m_mission")
 	if err != nil {
 		return nil, fmt.Errorf("load mission table: %w", err)
@@ -228,7 +230,8 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 
 	for _, row := range missions {
 		// Evaluate missions have no reward and are never claimed; a claim would turn Clear into RewardReceived, which the report dialog reads as not clear.
-		if categoryByGroup[row.MissionGroupId] != model.MissionCategoryTypeEvaluate {
+		// Webview missions are claimed only through the panel mission web API.
+		if category := categoryByGroup[row.MissionGroupId]; category != model.MissionCategoryTypeEvaluate && category != model.MissionCategoryTypeWebviewMission {
 			catalog.rewardIds[row.MissionId] = row.MissionRewardId
 		}
 		if categoryByGroup[row.MissionGroupId] == model.MissionCategoryTypeChallenge && model.MissionClearConditionType(row.MissionClearConditionType) != model.MissionClearConditionTypeMissionClearByCount {
@@ -262,7 +265,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 			continue
 		}
 
-		missionUnlock, ok := resolveUnlock(row, unlockById)
+		missionUnlock, ok := resolveUnlock(row, unlockById, webview)
 		if !ok {
 			continue
 		}
@@ -270,6 +273,11 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		missionTarget, ok := resolveTarget(row, conditionType, source, resolved)
 		if !ok {
 			continue
+		}
+
+		var earlierPageIds []int32
+		if row.MissionUnlockConditionDetailGroupId != 0 {
+			earlierPageIds, _ = webview.EarlierPageIds(row.MissionId)
 		}
 
 		missionPossessions := possessionsByMission[row.MissionId]
@@ -292,6 +300,8 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 			target:        missionTarget,
 			source:        source,
 			possessions:   missionPossessions,
+
+			earlierPageIds: earlierPageIds,
 
 			countsAfterClear: category == model.MissionCategoryTypeEvaluate,
 		})
@@ -353,9 +363,11 @@ func (c *Catalog) ServedIds() []int32 {
 	return ids
 }
 
-func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdata.EntityMMissionUnlockCondition) (unlock, bool) {
+func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdata.EntityMMissionUnlockCondition, webview *masterdata.WebviewPanelMissionCatalog) (unlock, bool) {
 	if row.MissionUnlockConditionDetailGroupId != 0 {
-		return unlock{}, false
+		if _, ok := webview.EarlierPageIds(row.MissionId); !ok {
+			return unlock{}, false
+		}
 	}
 	if row.MissionUnlockConditionId == 0 {
 		return unlock{}, true
@@ -367,6 +379,11 @@ func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdat
 	}
 
 	conditionType := model.MissionUnlockConditionType(condition.MissionUnlockConditionType)
+	if conditionType == model.MissionUnlockConditionTypeWebviewPanelMissionClearByPageNumber {
+		pageId, ok := webview.UnlockPageId(row.MissionId, condition.ConditionValue)
+
+		return unlock{conditionType: conditionType, value: pageId}, ok
+	}
 	if conditionType != model.MissionUnlockConditionTypeGrant && conditionType != model.MissionUnlockConditionTypeQuestClear && conditionType != model.MissionUnlockConditionTypeMissionClearById && conditionType != model.MissionUnlockConditionTypeEvaluate {
 		return unlock{}, false
 	}

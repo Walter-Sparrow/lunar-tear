@@ -101,6 +101,10 @@ func advanceUncapped(row store.UserMissionState, mode applyMode, value, required
 }
 
 func (v *updateView) unlocked(m *servedMission, rowExists bool) bool {
+	if !m.earlierPagesReceived(v.user) {
+		return false
+	}
+
 	if m.unlock.conditionType == model.MissionUnlockConditionTypeEvaluate {
 		if rowExists {
 			return true
@@ -138,7 +142,19 @@ func (u unlock) satisfied(user *store.UserState) bool {
 		return user.Quests[u.value].QuestStateType == model.UserQuestStateTypeCleared
 	case model.MissionUnlockConditionTypeMissionClearById:
 		return user.Missions[u.value].MissionProgressStatusType >= int32(model.MissionProgressStatusTypeClear)
+	case model.MissionUnlockConditionTypeWebviewPanelMissionClearByPageNumber:
+		return user.WebviewPanelMissions[u.value].RewardReceiveDatetime != 0
 	default:
 		return false
 	}
+}
+
+func (m *servedMission) earlierPagesReceived(user *store.UserState) bool {
+	for _, pageId := range m.earlierPageIds {
+		if user.WebviewPanelMissions[pageId].RewardReceiveDatetime == 0 {
+			return false
+		}
+	}
+
+	return true
 }

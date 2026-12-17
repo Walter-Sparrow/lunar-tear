@@ -85,12 +85,14 @@ func main() {
 	// octo-cdn flags
 	cdnListen := flag.String("cdn.listen", "0.0.0.0:8080", "octo-cdn local bind address")
 	cdnPublicAddr := flag.String("cdn.public-addr", "10.0.2.2:8080", "octo-cdn externally-reachable address")
+	cdnGameWebURL := flag.String("cdn.game-web-url", "", "lunar-tear web API base URL passed to octo-cdn (default: derived from grpc.web-listen)")
 
 	// lunar-tear (grpc) flags
 	grpcListen := flag.String("grpc.listen", "0.0.0.0:8003", "lunar-tear gRPC listen address (host:port)")
 	grpcPublicAddr := flag.String("grpc.public-addr", "10.0.2.2:8003", "lunar-tear externally-reachable address")
 	grpcDB := flag.String("grpc.db", "db/game.db", "lunar-tear SQLite database path")
 	grpcOctoURL := flag.String("grpc.octo-url", "", "Octo CDN base URL passed to lunar-tear (default: derived from cdn.public-addr)")
+	grpcWebListen := flag.String("grpc.web-listen", "127.0.0.1:8083", "lunar-tear panel mission web API listen address (host:port)")
 	grpcAuthURL := flag.String("grpc.auth-url", "", "auth server base URL passed to lunar-tear (default: derived from auth.listen)")
 
 	// admin webhook is opt-in; empty leaves lunar-tear's own default in place
@@ -107,6 +109,9 @@ func main() {
 
 	if *grpcOctoURL == "" {
 		*grpcOctoURL = fmt.Sprintf("http://%s", *cdnPublicAddr)
+	}
+	if *cdnGameWebURL == "" {
+		*cdnGameWebURL = fmt.Sprintf("http://%s", *grpcWebListen)
 	}
 	if *grpcAuthURL == "" {
 		*grpcAuthURL = fmt.Sprintf("http://%s", *authListen)
@@ -152,13 +157,14 @@ func main() {
 			cmd: exec.CommandContext(ctx, filepath.Join("bin", "octo-cdn"+ext),
 				"--listen", *cdnListen,
 				"--public-addr", *cdnPublicAddr,
+				"--game-web-url", *cdnGameWebURL,
 			),
 		},
 		{
 			label: "grpc",
 			color: colorYellow,
 			cmd: exec.CommandContext(ctx, filepath.Join("bin", "lunar-tear"+ext),
-				grpcArgs(*grpcListen, *grpcPublicAddr, *grpcDB, *grpcOctoURL, *grpcAuthURL, *adminListen, *noRegister)...,
+				grpcArgs(*grpcListen, *grpcPublicAddr, *grpcDB, *grpcOctoURL, *grpcAuthURL, *adminListen, *grpcWebListen, *noRegister)...,
 			),
 		},
 	}
@@ -219,13 +225,14 @@ func prefixLines(wg *sync.WaitGroup, prefix string, r io.Reader) {
 // grpcArgs assembles the argv for the lunar-tear subprocess. The admin flag
 // is appended only when --admin.listen was supplied so we don't override
 // lunar-tear's own default when the operator hasn't opted in.
-func grpcArgs(listen, publicAddr, db, octoURL, authURL, adminListen string, noRegister bool) []string {
+func grpcArgs(listen, publicAddr, db, octoURL, authURL, adminListen, webListen string, noRegister bool) []string {
 	args := []string{
 		"--listen", listen,
 		"--public-addr", publicAddr,
 		"--db", db,
 		"--octo-url", octoURL,
 		"--auth-url", authURL,
+		"--web-listen", webListen,
 	}
 
 	if adminListen != "" {
