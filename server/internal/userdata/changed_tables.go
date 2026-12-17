@@ -215,7 +215,7 @@ func ChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualSliceValues(before.DeckParts, after.DeckParts) {
 		add("IUserDeckPartsGroup")
 	}
-	if !mapsEqualStruct(before.Quests, after.Quests) {
+	if !mapsEqualStruct(before.Quests, after.Quests) || menuReplayQuestChanged(before, after) {
 		add("IUserQuest")
 		add("IUserMainQuestSeasonRoute")
 	}
@@ -545,4 +545,13 @@ func keyFieldsForTable(table string) []string {
 	default:
 		return nil
 	}
+}
+
+// A menu replay is projected as Active without touching the stored row, so its start and end must resend the quests themselves.
+func menuReplayQuestChanged(before, after *store.UserState) bool {
+	if before.MainQuest.SavedContext.Active != after.MainQuest.SavedContext.Active {
+		return true
+	}
+
+	return after.MainQuest.SavedContext.Active && before.MainQuest.ProgressQuestSceneId != after.MainQuest.ProgressQuestSceneId
 }
