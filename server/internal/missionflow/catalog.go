@@ -32,6 +32,7 @@ type servedMission struct {
 	timing        timing
 	conditionType model.MissionClearConditionType
 	optionGroupId int32
+	detailGroupId int32
 	required      int32
 	startMillis   int64
 	endMillis     int64
@@ -39,6 +40,8 @@ type servedMission struct {
 	target        *target
 	source        conditionSource
 	possessions   []possession
+
+	countsAfterClear bool
 }
 
 type Catalog struct {
@@ -49,6 +52,7 @@ type Catalog struct {
 	rewardIds     map[int32]int32
 	rewards       map[int32][]masterdata.EntityMMissionReward
 	reportItemIds map[int32]struct{}
+	reportNeeds   map[int32][]int32
 	boardGroupIds map[int32]int32
 	panelMasks    map[int32][4]uint32
 	questStamina  map[int32]int32
@@ -116,6 +120,11 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		return nil, err
 	}
 
+	hiddenStories, err := masterdata.LoadHiddenStoryRequirements()
+	if err != nil {
+		return nil, fmt.Errorf("load hidden story requirements: %w", err)
+	}
+
 	itemIdsByShop, err := loadShopItemIds()
 	if err != nil {
 		return nil, err
@@ -140,6 +149,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		rewardIds:     make(map[int32]int32, len(missions)),
 		rewards:       make(map[int32][]masterdata.EntityMMissionReward),
 		reportItemIds: make(map[int32]struct{}),
+		reportNeeds:   hiddenStories.MissionIdsByGimmickId,
 		boardGroupIds: make(map[int32]int32, len(boards.BoardById)),
 		panelMasks:    make(map[int32][4]uint32, len(boards.BoardById)),
 		questStamina:  make(map[int32]int32, len(quests.QuestById)),
@@ -217,7 +227,10 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 	}
 
 	for _, row := range missions {
-		catalog.rewardIds[row.MissionId] = row.MissionRewardId
+		// Evaluate missions have no reward and are never claimed; a claim would turn Clear into RewardReceived, which the report dialog reads as not clear.
+		if categoryByGroup[row.MissionGroupId] != model.MissionCategoryTypeEvaluate {
+			catalog.rewardIds[row.MissionId] = row.MissionRewardId
+		}
 		if categoryByGroup[row.MissionGroupId] == model.MissionCategoryTypeChallenge && model.MissionClearConditionType(row.MissionClearConditionType) != model.MissionClearConditionTypeMissionClearByCount {
 			catalog.challengeMissionIds[row.MissionId] = struct{}{}
 		}
@@ -271,6 +284,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 			timing:        catalog.timings[row.MissionId],
 			conditionType: conditionType,
 			optionGroupId: row.MissionClearConditionOptionGroupId,
+			detailGroupId: row.MissionClearConditionOptionDetailGroupId,
 			required:      row.ClearConditionValue,
 			startMillis:   term.StartDatetime,
 			endMillis:     term.EndDatetime,
@@ -278,6 +292,8 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 			target:        missionTarget,
 			source:        source,
 			possessions:   missionPossessions,
+
+			countsAfterClear: category == model.MissionCategoryTypeEvaluate,
 		})
 	}
 
@@ -351,7 +367,7 @@ func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdat
 	}
 
 	conditionType := model.MissionUnlockConditionType(condition.MissionUnlockConditionType)
-	if conditionType != model.MissionUnlockConditionTypeGrant && conditionType != model.MissionUnlockConditionTypeQuestClear && conditionType != model.MissionUnlockConditionTypeMissionClearById {
+	if conditionType != model.MissionUnlockConditionTypeGrant && conditionType != model.MissionUnlockConditionTypeQuestClear && conditionType != model.MissionUnlockConditionTypeMissionClearById && conditionType != model.MissionUnlockConditionTypeEvaluate {
 		return unlock{}, false
 	}
 
@@ -359,19 +375,27 @@ func resolveUnlock(row masterdata.EntityMMission, unlockById map[int32]masterdat
 }
 
 func resolveTarget(row masterdata.EntityMMission, conditionType model.MissionClearConditionType, source conditionSource, resolved *targets) (*target, bool) {
-	if row.MissionClearConditionOptionGroupId == 0 {
+	if row.MissionClearConditionOptionGroupId == 0 && row.MissionClearConditionOptionDetailGroupId == 0 {
 		return nil, !source.needsTarget
 	}
 	if !source.takesTarget {
 		return nil, false
 	}
 
-	resolvedTarget, ok := resolved.lookup(conditionType, row.MissionClearConditionOptionGroupId)
+	resolvedTarget, ok := lookupTarget(row, conditionType, resolved)
 	if !ok || !source.accepts(resolvedTarget.Domain) {
 		return nil, false
 	}
 
 	return resolvedTarget, true
+}
+
+func lookupTarget(row masterdata.EntityMMission, conditionType model.MissionClearConditionType, resolved *targets) (*target, bool) {
+	if row.MissionClearConditionOptionDetailGroupId != 0 {
+		return resolved.lookupDetail(row.MissionClearConditionOptionDetailGroupId)
+	}
+
+	return resolved.lookup(conditionType, row.MissionClearConditionOptionGroupId)
 }
 
 func groupPossessions(rows []masterdata.EntityMCompleteMissionGroup) map[int32][]possession {

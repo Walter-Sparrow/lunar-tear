@@ -419,6 +419,7 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId int32, que
 	questState.UserDeckNumber = userDeckNumber
 	questState = recordClears(questState, skipCount, nowMillis)
 	user.Quests[questId] = questState
+	store.AddPlayHistory(user, model.PlayHistoryTypeQuestSkipClears, int64(skipCount), nowMillis)
 
 	log.Printf("[HandleQuestSkip] questId=%d skipCount=%d drops=%d gold=%d", questId, skipCount, len(allDrops), gold*skipCount)
 	return FinishOutcome{DropRewards: allDrops}

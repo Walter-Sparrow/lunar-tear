@@ -108,6 +108,14 @@ const (
 	MissionTargetDomainLoadoutCharacter MissionTargetDomain = "loadoutCharacter"
 )
 
+type MissionTargetRule string
+
+const (
+	MissionTargetRuleDungeonFloorWithLoadout MissionTargetRule = "dungeon_floor_with_loadout"
+	MissionTargetRuleQuestWithOnlyLoadout    MissionTargetRule = "quest_with_only_loadout"
+	MissionTargetRuleBossScoreWithLoadout    MissionTargetRule = "boss_score_with_loadout"
+)
+
 type MissionUnlockConditionType int32
 
 const (

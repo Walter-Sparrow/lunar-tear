@@ -96,6 +96,7 @@ func TestIsServedCategory(t *testing.T) {
 		{model.MissionCategoryTypeMissionPassDaily, true},
 		{model.MissionCategoryTypeMissionPassSpecial, true},
 		{model.MissionCategoryTypeComplete, true},
+		{model.MissionCategoryTypeEvaluate, true},
 		{model.MissionCategoryTypeUnknown, false},
 	}
 

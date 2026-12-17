@@ -19,7 +19,6 @@ type MasterRefs struct {
 	costumeBonus           *masterdata.CostumeBonusCatalog
 	labyrinth              *masterdata.LabyrinthCatalog
 	webviewPanelMission    *masterdata.WebviewPanelMissionCatalog
-	hiddenStory            masterdata.HiddenStoryRequirements
 	gimmickOrnamentRefs    map[int32][]masterdata.GimmickOrnamentRef
 	gimmickSequenceChains  map[int32][]int32
 	hiddenGimmickSequences map[int32]bool
@@ -36,7 +35,6 @@ func NewMasterRefs(h *questflow.QuestHandler, costumeBonus *masterdata.CostumeBo
 		costumeBonus:           costumeBonus,
 		labyrinth:              labyrinth,
 		webviewPanelMission:    masterdata.LoadWebviewPanelMissionCatalog(),
-		hiddenStory:            masterdata.LoadHiddenStoryRequirements(),
 		gimmickOrnamentRefs:    masterdata.LoadGimmickOrnamentRefs(),
 		gimmickSequenceChains:  masterdata.LoadGimmickSequenceChains(),
 		hiddenGimmickSequences: masterdata.LoadHiddenGimmickSequenceIDs(),

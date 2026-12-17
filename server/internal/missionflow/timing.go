@@ -45,7 +45,8 @@ func isServedCategory(category model.MissionCategoryType) bool {
 		model.MissionCategoryTypeMissionPassDaily,
 		model.MissionCategoryTypeMissionPassSpecial,
 		model.MissionCategoryTypeComplete,
-		model.MissionCategoryTypeShopPurchase:
+		model.MissionCategoryTypeShopPurchase,
+		model.MissionCategoryTypeEvaluate:
 		return true
 	}
 

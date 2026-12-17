@@ -1,88 +1,83 @@
 package masterdata
 
 import (
-	"log"
+	"fmt"
 
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/utils"
 )
 
+const maxEvaluateDepth = 16
+
 type HiddenStoryRequirements struct {
-	MissionIds []int32
+	MissionIdsByGimmickId map[int32][]int32
 }
 
-func LoadHiddenStoryRequirements() HiddenStoryRequirements {
-	var empty HiddenStoryRequirements
-
+func LoadHiddenStoryRequirements() (HiddenStoryRequirements, error) {
 	gimmicks, err := utils.ReadTable[EntityMGimmick]("m_gimmick")
 	if err != nil {
-		log.Printf("[hiddenstory] m_gimmick unavailable: %v", err)
-		return empty
+		return HiddenStoryRequirements{}, fmt.Errorf("load gimmick table: %w", err)
 	}
+
 	conditions, err := utils.ReadTable[EntityMEvaluateCondition]("m_evaluate_condition")
 	if err != nil {
-		log.Printf("[hiddenstory] m_evaluate_condition unavailable: %v", err)
-		return empty
+		return HiddenStoryRequirements{}, fmt.Errorf("load evaluate condition table: %w", err)
 	}
+
 	valueGroups, err := utils.ReadTable[EntityMEvaluateConditionValueGroup]("m_evaluate_condition_value_group")
 	if err != nil {
-		log.Printf("[hiddenstory] m_evaluate_condition_value_group unavailable: %v", err)
-		return empty
+		return HiddenStoryRequirements{}, fmt.Errorf("load evaluate condition value group table: %w", err)
 	}
 
 	condById := make(map[int32]EntityMEvaluateCondition, len(conditions))
 	for _, c := range conditions {
 		condById[c.EvaluateConditionId] = c
 	}
+
 	valuesByGroup := make(map[int32]map[int32]int64)
 	for _, vg := range valueGroups {
-		g := valuesByGroup[vg.EvaluateConditionValueGroupId]
-		if g == nil {
-			g = make(map[int32]int64)
-			valuesByGroup[vg.EvaluateConditionValueGroupId] = g
+		if valuesByGroup[vg.EvaluateConditionValueGroupId] == nil {
+			valuesByGroup[vg.EvaluateConditionValueGroupId] = make(map[int32]int64)
 		}
-		g[vg.GroupIndex] = vg.Value
+		valuesByGroup[vg.EvaluateConditionValueGroupId][vg.GroupIndex] = vg.Value
 	}
 
-	missionSet := make(map[int32]struct{})
-	seen := make(map[int32]bool)
+	var missionIdsOf func(conditionId int32, depth int) []int32
+	missionIdsOf = func(conditionId int32, depth int) []int32 {
+		condition, ok := condById[conditionId]
+		if !ok || depth > maxEvaluateDepth {
+			return nil
+		}
 
-	var resolve func(conditionId int32, depth int)
-	resolve = func(conditionId int32, depth int) {
-		if conditionId == 0 || depth > 16 || seen[conditionId] {
-			return
-		}
-		seen[conditionId] = true
-		c, ok := condById[conditionId]
-		if !ok {
-			return
-		}
-		group := valuesByGroup[c.EvaluateConditionValueGroupId]
-		switch model.EvaluateConditionFunctionType(c.EvaluateConditionFunctionType) {
+		values := valuesByGroup[condition.EvaluateConditionValueGroupId]
+
+		switch model.EvaluateConditionFunctionType(condition.EvaluateConditionFunctionType) {
 		case model.EvaluateConditionFunctionTypeRecursion:
-			// Value-group entries are sub-condition ids; satisfying all leaves makes
-			// both AND and OR recursion conditions evaluate true.
-			for _, sub := range group {
-				resolve(int32(sub), depth+1)
+			var ids []int32
+			for _, subConditionId := range values {
+				ids = append(ids, missionIdsOf(int32(subConditionId), depth+1)...)
 			}
+
+			return ids
 		case model.EvaluateConditionFunctionTypeMissionClear:
-			if v, ok := group[defaultGroupIndex]; ok {
-				missionSet[int32(v)] = struct{}{}
+			if missionId, ok := values[defaultGroupIndex]; ok {
+				return []int32{int32(missionId)}
 			}
 		}
+
+		return nil
 	}
 
-	for _, g := range gimmicks {
-		switch model.GimmickType(g.GimmickType) {
-		case model.GimmickTypeReport, model.GimmickTypeCageMemory:
-			resolve(g.ClearEvaluateConditionId, 0)
+	requirements := HiddenStoryRequirements{MissionIdsByGimmickId: make(map[int32][]int32)}
+	for _, gimmick := range gimmicks {
+		if model.GimmickType(gimmick.GimmickType) != model.GimmickTypeReport {
+			continue
+		}
+
+		if ids := missionIdsOf(gimmick.ClearEvaluateConditionId, 0); len(ids) > 0 {
+			requirements.MissionIdsByGimmickId[gimmick.GimmickId] = ids
 		}
 	}
 
-	req := HiddenStoryRequirements{}
-	for id := range missionSet {
-		req.MissionIds = append(req.MissionIds, id)
-	}
-	log.Printf("hidden-story requirements: %d missions", len(req.MissionIds))
-	return req
+	return requirements, nil
 }

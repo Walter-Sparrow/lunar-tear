@@ -20,10 +20,14 @@ type target struct {
 	LabelType     int32                     `json:"labelType"`
 	AutoResetType model.AutoResetType       `json:"autoResetType"`
 	Words         []string                  `json:"words"`
+	Rule          model.MissionTargetRule   `json:"rule"`
+	Loadout       *target                   `json:"loadout"`
+	Only          *target                   `json:"only"`
 }
 
 type targets struct {
 	OptionGroups map[string]target  `json:"optionGroups"`
+	Details      map[int32]target   `json:"details"`
 	Hidden       map[string][]int32 `json:"hidden"`
 }
 
@@ -84,12 +88,25 @@ func (t *target) isLoadout() bool {
 	return t != nil && (t.Domain == model.MissionTargetDomainLoadoutCostume || t.Domain == model.MissionTargetDomainLoadoutCharacter)
 }
 
+func (t *target) hasRule(rule model.MissionTargetRule) bool {
+	return t != nil && t.Rule == rule
+}
+
 func (t *target) contains(id int32) bool {
 	return t == nil || slices.Contains(t.Ids, id)
 }
 
 func (t *targets) lookup(conditionType model.MissionClearConditionType, optionGroupId int32) (*target, bool) {
 	resolved, ok := t.OptionGroups[fmt.Sprintf("%d:%d", conditionType, optionGroupId)]
+	if !ok {
+		return nil, false
+	}
+
+	return &resolved, true
+}
+
+func (t *targets) lookupDetail(detailGroupId int32) (*target, bool) {
+	resolved, ok := t.Details[detailGroupId]
 	if !ok {
 		return nil, false
 	}

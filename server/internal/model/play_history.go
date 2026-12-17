@@ -31,6 +31,7 @@ const (
 	PlayHistoryTypeQuestBattlesRetired PlayHistoryType = 101
 	PlayHistoryTypeMamaTaps            PlayHistoryType = 102
 	PlayHistoryTypeWizardsDefeated     PlayHistoryType = 103
+	PlayHistoryTypeQuestSkipClears     PlayHistoryType = 104
 )
 
 type PlayHistoryCategory int32

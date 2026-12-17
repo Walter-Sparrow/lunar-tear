@@ -25,6 +25,9 @@ func countQuestClears(v *updateView, t *target) int32 {
 	if t.isLoadout() {
 		return countLoadoutClears(v, t)
 	}
+	if t.hasRule(model.MissionTargetRuleDungeonFloorWithLoadout) {
+		return v.countClearsOfDecks(t, func(deckNumber int32) bool { return v.deckMatches(deckNumber, t.Loadout) })
+	}
 
 	var total int32
 	for questId, quest := range v.user.Quests {
@@ -34,6 +37,14 @@ func countQuestClears(v *updateView, t *target) int32 {
 	}
 
 	return total
+}
+
+func countQuestClearsWithoutSkip(v *updateView, t *target) int32 {
+	if t.hasRule(model.MissionTargetRuleQuestWithOnlyLoadout) {
+		return v.countClearsOfDecks(t, func(deckNumber int32) bool { return v.deckHoldsOnly(deckNumber, t.Only) })
+	}
+
+	return v.countClearsOfDecks(t, func(int32) bool { return true })
 }
 
 func countLoadoutClears(v *updateView, t *target) int32 {
@@ -48,22 +59,60 @@ func countLoadoutClears(v *updateView, t *target) int32 {
 	return total
 }
 
+// A skip request carries only skips, so a risen skip counter means every clear in the update was one.
+func (v *updateView) countClearsOfDecks(t *target, deckFits func(userDeckNumber int32) bool) int32 {
+	if playHistoryRise(v, model.PlayHistoryTypeQuestSkipClears) > 0 {
+		return 0
+	}
+
+	var total int32
+	for questId, quest := range v.user.Quests {
+		cleared := rise(v.before.Quests[questId].ClearCount, quest.ClearCount)
+		if cleared > 0 && t.contains(questId) && deckFits(quest.UserDeckNumber) {
+			total += cleared
+		}
+	}
+
+	return total
+}
+
 func (v *updateView) deckMatches(userDeckNumber int32, t *target) bool {
 	for _, slot := range store.ReadDeckSlots(v.user, model.DeckTypeQuest, userDeckNumber) {
-		costume, owned := v.user.Costumes[slot.UserCostumeUuid]
-		if !owned {
-			continue
-		}
-
-		if t.Domain == model.MissionTargetDomainLoadoutCharacter && t.contains(v.cat.costumeChars[costume.CostumeId]) {
-			return true
-		}
-		if t.Domain == model.MissionTargetDomainLoadoutCostume && t.contains(costume.CostumeId) {
+		if costume, owned := v.user.Costumes[slot.UserCostumeUuid]; owned && v.cat.inLoadout(costume.CostumeId, t) {
 			return true
 		}
 	}
 
 	return false
+}
+
+func (v *updateView) deckHoldsOnly(userDeckNumber int32, t *target) bool {
+	var held bool
+	for _, slot := range store.ReadDeckSlots(v.user, model.DeckTypeQuest, userDeckNumber) {
+		costume, owned := v.user.Costumes[slot.UserCostumeUuid]
+		if !owned {
+			continue
+		}
+		if !v.cat.inLoadout(costume.CostumeId, t) {
+			return false
+		}
+
+		held = true
+	}
+
+	return held
+}
+
+func (c *Catalog) inLoadout(costumeId int32, t *target) bool {
+	return t.contains(c.loadoutIdOf(costumeId, t))
+}
+
+func (c *Catalog) loadoutIdOf(costumeId int32, t *target) int32 {
+	if t.Domain == model.MissionTargetDomainLoadoutCharacter {
+		return c.costumeChars[costumeId]
+	}
+
+	return costumeId
 }
 
 func countBossDefeats(v *updateView, _ *target) int32 {
@@ -243,8 +292,21 @@ func countPvpWins(v *updateView, _ *target) int32 {
 	return 0
 }
 
-func countExploreGames(v *updateView, _ *target) int32 {
+func countExploreGames(v *updateView, t *target) int32 {
+	if t != nil {
+		return countExploreRuns(v, t)
+	}
+
 	return playHistoryRise(v, model.PlayHistoryTypeShootingGames, model.PlayHistoryTypeExplorationTwoGames)
+}
+
+func countExploreRuns(v *updateView, t *target) int32 {
+	run := v.user.LatestExploreRun
+	if run.FinishDatetime == v.before.LatestExploreRun.FinishDatetime || !t.contains(run.ExploreId) {
+		return 0
+	}
+
+	return 1
 }
 
 func countPartyEliminations(v *updateView, _ *target) int32 {

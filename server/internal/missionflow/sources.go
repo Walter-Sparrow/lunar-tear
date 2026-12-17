@@ -75,6 +75,7 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeBigHuntHighScore:                  {obtain: observeBigHuntRunScore, mode: applySet, domains: accepting(model.MissionTargetDomainBigHuntBoss), takesTarget: true},
 
 	model.MissionClearConditionTypeQuestClearByCount:                   {obtain: counted(countQuestClears), atGrant: lifetimeQuestClears, mode: applyAdd, domains: accepting(model.MissionTargetDomainQuest, model.MissionTargetDomainLoadoutCostume, model.MissionTargetDomainLoadoutCharacter), takesTarget: true},
+	model.MissionClearConditionTypeQuestClearByCountWithoutSkip:        {obtain: counted(countQuestClearsWithoutSkip), mode: applyAdd, domains: accepting(model.MissionTargetDomainQuest), takesTarget: true, needsTarget: true},
 	model.MissionClearConditionTypeConsumeStaminaAmount:                {obtain: counted(countQuestStamina), mode: applyAdd},
 	model.MissionClearConditionTypeWeaponLimitBreakByCount:             {obtain: counted(countWeaponLimitBreaks), mode: applyAdd, domains: accepting(model.MissionTargetDomainWeapon), takesTarget: true},
 	model.MissionClearConditionTypeCostumeLimitBreakByCount:            {obtain: counted(countCostumeLimitBreaks), mode: applyAdd, domains: accepting(model.MissionTargetDomainCostume), takesTarget: true},
@@ -85,7 +86,7 @@ var conditionSources = map[model.MissionClearConditionType]conditionSource{
 	model.MissionClearConditionTypeWeaponEvolveByCount:                 {obtain: counted(countWeaponEvolutions), mode: applyAdd, domains: accepting(model.MissionTargetDomainWeapon), takesTarget: true},
 	model.MissionClearConditionTypePvpFinishByCount:                    {obtain: counted(countPvpMatches), mode: applyAdd},
 	model.MissionClearConditionTypePvpFinishByWinCount:                 {obtain: counted(countPvpWins), mode: applyAdd},
-	model.MissionClearConditionTypeExploreFinishByCount:                {obtain: counted(countExploreGames), mode: applyAdd},
+	model.MissionClearConditionTypeExploreFinishByCount:                {obtain: counted(countExploreGames), mode: applyAdd, domains: accepting(model.MissionTargetDomainExplore), takesTarget: true},
 	model.MissionClearConditionTypeBigHuntPlayByCount:                  {obtain: counted(countBigHuntPlays), mode: applyAdd},
 	model.MissionClearConditionTypeWeaponEnhanceByCount:                {obtain: counted(countEnhanceRequests(model.PlayHistoryTypeWeaponsEnhanced)), mode: applyAdd},
 	model.MissionClearConditionTypeCostumeEnhanceByCount:               {obtain: counted(countEnhanceRequests(model.PlayHistoryTypeCharactersEnhanced)), mode: applyAdd},
@@ -139,6 +140,7 @@ func counted(count func(*updateView, *target) int32) func(*updateView, *target) 
 type valueKey struct {
 	conditionType model.MissionClearConditionType
 	optionGroupId int32
+	detailGroupId int32
 }
 
 type observation struct {
@@ -147,12 +149,13 @@ type observation struct {
 }
 
 type updateView struct {
-	before      *store.UserState
-	user        *store.UserState
-	cat         *Catalog
-	nowMillis   int64
-	values      map[valueKey]observation
-	groupPanels map[int32]int32
+	before       *store.UserState
+	user         *store.UserState
+	cat          *Catalog
+	nowMillis    int64
+	values       map[valueKey]observation
+	groupPanels  map[int32]int32
+	reportNeeded map[int32]struct{}
 }
 
 func newUpdateView(before, after *store.UserState, cat *Catalog, nowMillis int64) *updateView {
@@ -164,7 +167,7 @@ func (v *updateView) value(m *servedMission) (int32, bool) {
 		return m.source.obtainFor(v, m)
 	}
 
-	key := valueKey{m.conditionType, m.optionGroupId}
+	key := valueKey{m.conditionType, m.optionGroupId, m.detailGroupId}
 	if cached, ok := v.values[key]; ok {
 		return cached.value, cached.observed
 	}

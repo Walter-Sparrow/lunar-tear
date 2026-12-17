@@ -2,6 +2,7 @@ package missionflow
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"lunar-tear/server/internal/model"
@@ -91,8 +92,24 @@ func observeBigHuntRunScore(v *updateView, t *target) (int32, bool) {
 	if !finished || !t.contains(run.BigHuntBossId) {
 		return 0, false
 	}
+	if t.hasRule(model.MissionTargetRuleBossScoreWithLoadout) && !v.bigHuntLoadoutHolds(t.Loadout) {
+		return 0, false
+	}
 
 	return int32(min(run.Score, math.MaxInt32)), true
+}
+
+// The battle detail is saved before the finish request and cleared by it, so only the prior state still holds it.
+func (v *updateView) bigHuntLoadoutHolds(t *target) bool {
+	infos := v.before.BigHuntBattleDetail.CostumeBattleInfo
+
+	for _, id := range t.Ids {
+		if !slices.ContainsFunc(infos, func(info store.BigHuntCostumeBattleInfo) bool { return v.cat.loadoutIdOf(info.CostumeId, t) == id }) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (v *updateView) finishedBigHuntRun() (store.BigHuntRun, bool) {
