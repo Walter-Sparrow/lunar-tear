@@ -25,7 +25,6 @@ type gimmickScheduleEntry struct {
 	EndDatetime     int64
 	FirstSequenceId int32
 	RequiredQuestId int32 // 0 = always active
-	IsHidden        bool  // hidden-story or cage-memory gimmick: bypasses the quest gate
 	Rank            int   // trim priority — see gimmickTypeRank
 }
 
@@ -127,7 +126,6 @@ type SequenceReward struct {
 
 type GimmickCatalog struct {
 	schedules         []gimmickScheduleEntry
-	hiddenSequences   map[int32]bool             // GimmickSequenceId -> report/cage-memory
 	sequenceRewards   map[int32][]SequenceReward // GimmickSequenceId -> clear rewards
 	gimmickTypes      map[int32]model.GimmickType
 	cageMemoryItems   map[int32]int32 // CageMemory GimmickId -> ImportantItemId (type 4)
@@ -141,12 +139,6 @@ func LoadGimmickCatalog(resolver *ConditionResolver, cageOrnaments *CageOrnament
 	}
 
 	seqTypes := gimmickSequenceTypes()
-	hiddenSeq := make(map[int32]bool, len(seqTypes))
-	for sid, t := range seqTypes {
-		if t == model.GimmickTypeReport || t == model.GimmickTypeCageMemory {
-			hiddenSeq[sid] = true
-		}
-	}
 
 	// Pick rule: prefer schedules with EndDatetime in the future (so the client's
 	// in-cage filter doesn't drop them), then by lowest StartDatetime (longest
@@ -162,7 +154,6 @@ func LoadGimmickCatalog(resolver *ConditionResolver, cageOrnaments *CageOrnament
 			StartDatetime:   r.StartDatetime,
 			EndDatetime:     r.EndDatetime,
 			FirstSequenceId: r.FirstGimmickSequenceId,
-			IsHidden:        hiddenSeq[r.FirstGimmickSequenceId],
 			Rank:            gimmickTypeRank(seqTypes[r.FirstGimmickSequenceId]),
 		}
 		if r.ReleaseEvaluateConditionId != 0 {
@@ -187,11 +178,7 @@ func LoadGimmickCatalog(resolver *ConditionResolver, cageOrnaments *CageOrnament
 	}
 
 	entries := make([]gimmickScheduleEntry, 0, len(bestBySeq))
-	hiddenCount := 0
 	for _, entry := range bestBySeq {
-		if entry.IsHidden {
-			hiddenCount++
-		}
 		entries = append(entries, entry)
 	}
 	dedupedCount := len(rows) - len(entries)
@@ -211,11 +198,10 @@ func LoadGimmickCatalog(resolver *ConditionResolver, cageOrnaments *CageOrnament
 	cageMemoryItems := loadCageMemoryImportantItems(types.byGimmick)
 	hiddenBirdRewards := loadHiddenBirdRewards(cageOrnaments)
 
-	log.Printf("gimmick catalog loaded: %d schedules (%d hidden-content, %d duplicates dropped), %d reward sequences, %d cage-memory items, %d hidden-bird rewards",
-		len(entries), hiddenCount, dedupedCount, len(sequenceRewards), len(cageMemoryItems), len(hiddenBirdRewards))
+	log.Printf("gimmick catalog loaded: %d schedules (%d duplicates dropped), %d reward sequences, %d cage-memory items, %d hidden-bird rewards",
+		len(entries), dedupedCount, len(sequenceRewards), len(cageMemoryItems), len(hiddenBirdRewards))
 	return &GimmickCatalog{
 		schedules:         entries,
-		hiddenSequences:   hiddenSeq,
 		sequenceRewards:   sequenceRewards,
 		gimmickTypes:      types.byGimmick,
 		cageMemoryItems:   cageMemoryItems,
@@ -439,10 +425,6 @@ func loadGimmickSequenceRewards() map[int32][]SequenceReward {
 	return rewardsBySequence
 }
 
-func (c *GimmickCatalog) IsHiddenSequence(sequenceId int32) bool {
-	return c.hiddenSequences[sequenceId]
-}
-
 func (c *GimmickCatalog) SequenceRewards(sequenceId int32) []SequenceReward {
 	return c.sequenceRewards[sequenceId]
 }
@@ -453,7 +435,7 @@ func (c *GimmickCatalog) ActiveScheduleKeys(user store.UserState, nowMillis int6
 		if nowMillis < s.StartDatetime {
 			continue // future schedules still skipped
 		}
-		if !s.IsHidden && s.RequiredQuestId != 0 {
+		if s.RequiredQuestId != 0 {
 			q, ok := user.Quests[s.RequiredQuestId]
 			if !ok || q.QuestStateType != model.UserQuestStateTypeCleared {
 				continue
