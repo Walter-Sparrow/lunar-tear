@@ -31,14 +31,21 @@ type WebviewLink struct {
 	DomainId   int32 `json:"domainId"`
 }
 
+type WebviewCondition struct {
+	Kind         string  `json:"kind"`
+	QuestId      int32   `json:"questId,omitempty"`
+	CharacterIds []int32 `json:"characterIds,omitempty"`
+	Family       string  `json:"family,omitempty"`
+}
+
 type WebviewCell struct {
-	Index      int32
-	MissionId  int32
-	NameTextId int32
-	Required   int32
-	Reward     WebviewPossession
-	Link       *WebviewLink
-	Word       string
+	Index     int32
+	MissionId int32
+	Required  int32
+	Reward    WebviewPossession
+	Link      *WebviewLink
+	Condition *WebviewCondition
+	Word      string
 }
 
 type WebviewPage struct {
@@ -88,6 +95,21 @@ func (c *WebviewPanelMissionCatalog) UnlockPageId(missionId, pageNumber int32) (
 	}
 
 	return pages[pageNumber-1].PageId, true
+}
+
+func (c *WebviewPanelMissionCatalog) AttachConditions(conditions map[int32]WebviewCondition) {
+	for missionId, condition := range conditions {
+		page, ok := c.PageByMission[missionId]
+		if !ok {
+			continue
+		}
+
+		for i := range page.Cells {
+			if page.Cells[i].MissionId == missionId {
+				page.Cells[i].Condition = &condition
+			}
+		}
+	}
 }
 
 func (c *WebviewPanelMissionCatalog) EarlierPageIds(missionId int32) ([]int32, bool) {
@@ -261,11 +283,10 @@ func LoadWebviewPanelMissionCatalog() (*WebviewPanelMissionCatalog, error) {
 
 		for i, row := range rows {
 			cell := WebviewCell{
-				Index:      int32(i + 1),
-				MissionId:  row.MissionId,
-				NameTextId: row.NameMissionTextId,
-				Required:   row.ClearConditionValue,
-				Reward:     rewards[row.MissionRewardId],
+				Index:     int32(i + 1),
+				MissionId: row.MissionId,
+				Required:  row.ClearConditionValue,
+				Reward:    rewards[row.MissionRewardId],
 			}
 			if link, ok := links[row.MissionLinkId]; ok {
 				cell.Link = &link

@@ -939,3 +939,44 @@ func TestQuestClearsKeepQuestDomainAndUntargeted(t *testing.T) {
 		t.Fatalf("quest domain = %d, want 3", got)
 	}
 }
+
+func TestCountQuestClearsWithAllCharacters(t *testing.T) {
+	catalog := &Catalog{costumeChars: map[int32]int32{11: 1, 12: 1, 21: 2, 31: 3}}
+	both := &target{
+		Domain: model.MissionTargetDomainQuest,
+		Ids:    []int32{1},
+		Rule:   model.MissionTargetRuleQuestWithAllCharacters,
+		All:    &target{Domain: model.MissionTargetDomainLoadoutCharacter, Ids: []int32{1, 2}},
+	}
+
+	tests := []struct {
+		name  string
+		deck  [3]string
+		clear int32
+		want  int32
+	}{
+		{"both characters in the deck", [3]string{"uuid-a1", "uuid-b1", ""}, 2, 2},
+		{"any costume of each character counts", [3]string{"uuid-c1", "uuid-b1", "uuid-a2"}, 1, 1},
+		{"only one of the characters", [3]string{"uuid-a1", "uuid-c1", ""}, 3, 0},
+		{"two costumes of the same character", [3]string{"uuid-a1", "uuid-a2", ""}, 1, 0},
+		{"an empty deck", [3]string{}, 1, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			decks := map[int32][3]string{1: tt.deck}
+			view := newUpdateView(loadoutUser(map[int32]int32{1: 0}, decks), loadoutUser(map[int32]int32{1: tt.clear}, decks), catalog, 0)
+			if got := countQuestClears(view, both); got != tt.want {
+				t.Fatalf("count = %d, want %d", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("another quest counts nothing", func(t *testing.T) {
+		decks := map[int32][3]string{2: {"uuid-a1", "uuid-b1", ""}}
+		view := newUpdateView(loadoutUser(map[int32]int32{2: 0}, decks), loadoutUser(map[int32]int32{2: 4}, decks), catalog, 0)
+		if got := countQuestClears(view, both); got != 0 {
+			t.Fatalf("count = %d, want 0", got)
+		}
+	})
+}

@@ -209,6 +209,7 @@ func buildCatalogs() (*Catalogs, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load mission catalog: %w", err)
 	}
+	webviewPanelMissionCatalog.AttachConditions(missionCatalog.PanelConditions())
 	log.Printf("mission catalog loaded: %d served missions", missionCatalog.ServedCount())
 
 	return &Catalogs{

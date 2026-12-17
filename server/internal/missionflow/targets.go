@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
@@ -23,12 +24,14 @@ type target struct {
 	Rule          model.MissionTargetRule   `json:"rule"`
 	Loadout       *target                   `json:"loadout"`
 	Only          *target                   `json:"only"`
+	All           *target                   `json:"all"`
 }
 
 type targets struct {
-	OptionGroups map[string]target  `json:"optionGroups"`
-	Details      map[int32]target   `json:"details"`
-	Hidden       map[string][]int32 `json:"hidden"`
+	OptionGroups map[string]target                     `json:"optionGroups"`
+	Details      map[int32]target                      `json:"details"`
+	Conditions   map[int32]masterdata.WebviewCondition `json:"conditions"`
+	Hidden       map[string][]int32                    `json:"hidden"`
 }
 
 func loadTargets() (*targets, error) {

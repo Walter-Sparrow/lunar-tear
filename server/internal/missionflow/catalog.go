@@ -69,6 +69,7 @@ type Catalog struct {
 	abilityLevelRows    map[int32][]masterdata.EntityMCostumeAbilityLevelGroup
 
 	challengeMissionIds map[int32]struct{}
+	panelConditions     map[int32]masterdata.WebviewCondition
 }
 
 func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCatalog, shop *masterdata.ShopCatalog, explore *masterdata.ExploreCatalog, costumes *masterdata.CostumeCatalog, gachaEntries []store.GachaCatalogEntry, webview *masterdata.WebviewPanelMissionCatalog, goldItemId int32) (*Catalog, error) {
@@ -166,6 +167,7 @@ func Load(boards *masterdata.CharacterBoardCatalog, quests *masterdata.QuestCata
 		abilityLevelRows:    make(map[int32][]masterdata.EntityMCostumeAbilityLevelGroup, len(abilityLevels)),
 
 		challengeMissionIds: make(map[int32]struct{}),
+		panelConditions:     resolved.Conditions,
 	}
 
 	for shopItemId, item := range shop.Items {
@@ -347,6 +349,10 @@ func loadShopItemIds() (map[int32][]int32, error) {
 	}
 
 	return itemIdsByShop, nil
+}
+
+func (c *Catalog) PanelConditions() map[int32]masterdata.WebviewCondition {
+	return c.panelConditions
 }
 
 func (c *Catalog) ServedCount() int {

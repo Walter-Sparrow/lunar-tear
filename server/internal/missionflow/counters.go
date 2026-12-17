@@ -29,6 +29,10 @@ func countQuestClears(v *updateView, t *target) int32 {
 		return v.countClearsOfDecks(t, func(deckNumber int32) bool { return v.deckMatches(deckNumber, t.Loadout) })
 	}
 
+	if t.hasRule(model.MissionTargetRuleQuestWithAllCharacters) {
+		return v.countClearsOfDecks(t, func(deckNumber int32) bool { return v.deckHoldsAllCharacters(deckNumber, t.All) })
+	}
+
 	var total int32
 	for questId, quest := range v.user.Quests {
 		if t.contains(questId) {
@@ -101,6 +105,23 @@ func (v *updateView) deckHoldsOnly(userDeckNumber int32, t *target) bool {
 	}
 
 	return held
+}
+
+func (v *updateView) deckHoldsAllCharacters(userDeckNumber int32, required *target) bool {
+	held := make(map[int32]struct{})
+	for _, slot := range store.ReadDeckSlots(v.user, model.DeckTypeQuest, userDeckNumber) {
+		if costume, owned := v.user.Costumes[slot.UserCostumeUuid]; owned {
+			held[v.cat.costumeChars[costume.CostumeId]] = struct{}{}
+		}
+	}
+
+	for _, characterId := range required.Ids {
+		if _, ok := held[characterId]; !ok {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (c *Catalog) inLoadout(costumeId int32, t *target) bool {

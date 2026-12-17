@@ -114,6 +114,7 @@ const (
 	MissionTargetRuleDungeonFloorWithLoadout MissionTargetRule = "dungeon_floor_with_loadout"
 	MissionTargetRuleQuestWithOnlyLoadout    MissionTargetRule = "quest_with_only_loadout"
 	MissionTargetRuleBossScoreWithLoadout    MissionTargetRule = "boss_score_with_loadout"
+	MissionTargetRuleQuestWithAllCharacters  MissionTargetRule = "quest_with_all_characters"
 )
 
 type MissionUnlockConditionType int32

@@ -10,15 +10,15 @@ import (
 )
 
 type CellView struct {
-	Index      int32                        `json:"index"`
-	MissionId  int32                        `json:"missionId"`
-	NameTextId int32                        `json:"nameTextId"`
-	Reward     masterdata.WebviewPossession `json:"reward"`
-	Link       *masterdata.WebviewLink      `json:"link,omitempty"`
-	Progress   int32                        `json:"progress"`
-	Required   int32                        `json:"required"`
-	State      model.PanelCellState         `json:"state"`
-	Word       *string                      `json:"word"`
+	Index     int32                        `json:"index"`
+	MissionId int32                        `json:"missionId"`
+	Reward    masterdata.WebviewPossession `json:"reward"`
+	Link      *masterdata.WebviewLink      `json:"link,omitempty"`
+	Condition *masterdata.WebviewCondition `json:"condition,omitempty"`
+	Progress  int32                        `json:"progress"`
+	Required  int32                        `json:"required"`
+	State     model.PanelCellState         `json:"state"`
+	Word      *string                      `json:"word"`
 }
 
 type PageRewardView struct {
@@ -179,14 +179,14 @@ func buildPage(anecdote *masterdata.WebviewAnecdote, page *masterdata.WebviewPag
 func buildCell(user *store.UserState, cell *masterdata.WebviewCell) CellView {
 	state := cellState(user, cell)
 	view := CellView{
-		Index:      cell.Index,
-		MissionId:  cell.MissionId,
-		NameTextId: cell.NameTextId,
-		Reward:     cell.Reward,
-		Link:       cell.Link,
-		Progress:   user.Missions[cell.MissionId].ProgressValue,
-		Required:   cell.Required,
-		State:      state,
+		Index:     cell.Index,
+		MissionId: cell.MissionId,
+		Reward:    cell.Reward,
+		Link:      cell.Link,
+		Condition: cell.Condition,
+		Progress:  user.Missions[cell.MissionId].ProgressValue,
+		Required:  cell.Required,
+		State:     state,
 	}
 	if state == model.PanelCellStateReceived && cell.Word != "" {
 		view.Word = &cell.Word
