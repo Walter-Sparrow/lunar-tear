@@ -176,3 +176,18 @@ func TestSettleMissions(t *testing.T) {
 		}
 	}
 }
+
+func TestSettleInvisibleMissions(t *testing.T) {
+	entries := []missionEntry{
+		{MissionId: 50001, Verdict: missionVerdict{Met: true}},
+		{MissionId: 50002, Verdict: missionVerdict{Met: false}},
+		{MissionId: 50003, WasClear: true, Verdict: missionVerdict{Met: false}},
+		{MissionId: 50004, WasClear: true, Verdict: missionVerdict{Met: true}},
+	}
+
+	got := settleInvisibleMissions(entries)
+
+	if !slices.Equal(got, []int32{50001}) {
+		t.Errorf("cleared = %v, want [50001]", got)
+	}
+}

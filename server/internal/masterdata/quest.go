@@ -24,6 +24,7 @@ type QuestCatalog struct {
 	MissionById                        map[int32]EntityMQuestMission
 	QuestById                          map[int32]EntityMQuest
 	MissionIdsByQuestId                map[int32][]int32
+	InvisibleMissionIdsByQuestId       map[int32][]int32
 	MissionConditionValuesByGroupId    map[int32][]int32
 	RouteIdByQuestId                   map[int32]int32
 	SceneIdsByQuestId                  map[int32][]int32
@@ -446,12 +447,14 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 			missionIdsByGroupId[mg.QuestMissionGroupId], mg.QuestMissionId)
 	}
 	missionIdsByQuestId := make(map[int32][]int32)
+	invisibleMissionIdsByQuestId := make(map[int32][]int32)
 	for questId, quest := range questById {
-		missionIds := missionIdsByGroupId[quest.QuestMissionGroupId]
-		if len(missionIds) == 0 {
-			continue
+		if missionIds := missionIdsByGroupId[quest.QuestMissionGroupId]; len(missionIds) > 0 {
+			missionIdsByQuestId[questId] = append([]int32(nil), missionIds...)
 		}
-		missionIdsByQuestId[questId] = append([]int32(nil), missionIds...)
+		if missionIds := missionIdsByGroupId[quest.InvisibleQuestMissionGroupId]; len(missionIds) > 0 {
+			invisibleMissionIdsByQuestId[questId] = append([]int32(nil), missionIds...)
+		}
 	}
 
 	chapterBySequenceId := make(map[int32]EntityMMainQuestChapter, len(chapters))
@@ -717,6 +720,7 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		MissionById:                        missionById,
 		QuestById:                          questById,
 		MissionIdsByQuestId:                missionIdsByQuestId,
+		InvisibleMissionIdsByQuestId:       invisibleMissionIdsByQuestId,
 		MissionConditionValuesByGroupId:    missionConditionValuesByGroupId,
 		RouteIdByQuestId:                   routeIdByQuestId,
 		SceneIdsByQuestId:                  sceneIdsByQuestId,

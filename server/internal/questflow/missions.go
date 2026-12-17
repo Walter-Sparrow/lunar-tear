@@ -224,12 +224,27 @@ func (h *QuestHandler) mainWeaponAttribute(user *store.UserState, userWeaponUuid
 	return model.AttributeType(weaponDef.AttributeType)
 }
 
+func settleInvisibleMissions(entries []missionEntry) []int32 {
+	var cleared []int32
+	for _, e := range entries {
+		if !e.WasClear && e.Verdict.Met {
+			cleared = append(cleared, e.MissionId)
+		}
+	}
+
+	return cleared
+}
+
 func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32) []missionEntry {
+	return h.judgeMissionIds(user, questId, h.MissionIdsByQuestId[questId])
+}
+
+func (h *QuestHandler) judgeMissionIds(user *store.UserState, questId int32, missionIds []int32) []missionEntry {
 	deck := h.resolveMissionDeck(user, questId)
 	battle := store.QuestBattleFor(user, questId)
 
 	var entries []missionEntry
-	for _, missionId := range h.MissionIdsByQuestId[questId] {
+	for _, missionId := range missionIds {
 		def, ok := h.MissionById[missionId]
 		if !ok {
 			continue
@@ -272,5 +287,34 @@ func (h *QuestHandler) recordQuestMissions(user *store.UserState, questId int32,
 		user.QuestMissions[key] = mission
 	}
 
+	h.recordInvisibleMissions(user, questId, isVictory, nowMillis)
+
 	store.ResetQuestBattle(user, 0)
+}
+
+func (h *QuestHandler) recordInvisibleMissions(user *store.UserState, questId int32, isVictory bool, nowMillis int64) {
+	entries := h.judgeMissionIds(user, questId, h.InvisibleMissionIdsByQuestId[questId])
+	battle := store.QuestBattleFor(user, questId)
+
+	var cleared []int32
+	if isVictory {
+		cleared = settleInvisibleMissions(entries)
+	}
+
+	for _, e := range entries {
+		key := store.QuestMissionKey{QuestId: questId, QuestMissionId: e.MissionId}
+		mission := user.QuestMissions[key]
+		mission.QuestId = questId
+		mission.QuestMissionId = e.MissionId
+
+		if battle.HasWaves() {
+			mission.ProgressValue = e.Verdict.Progress
+		}
+		if slices.Contains(cleared, e.MissionId) {
+			mission.IsClear = true
+			mission.LatestClearDatetime = nowMillis
+		}
+
+		user.QuestMissions[key] = mission
+	}
 }

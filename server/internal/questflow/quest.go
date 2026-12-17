@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gametime"
@@ -29,7 +30,7 @@ func (h *QuestHandler) initQuestState(user *store.UserState, questId int32) {
 	quest.QuestId = questId
 	user.Quests[questId] = quest
 
-	for _, missionId := range h.MissionIdsByQuestId[questId] {
+	for _, missionId := range slices.Concat(h.MissionIdsByQuestId[questId], h.InvisibleMissionIdsByQuestId[questId]) {
 		key := store.QuestMissionKey{QuestId: questId, QuestMissionId: missionId}
 		mission := user.QuestMissions[key]
 		mission.QuestId = questId

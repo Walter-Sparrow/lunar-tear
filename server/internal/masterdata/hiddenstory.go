@@ -4,13 +4,11 @@ import (
 	"log"
 
 	"lunar-tear/server/internal/model"
-	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
 type HiddenStoryRequirements struct {
-	MissionIds    []int32
-	QuestMissions []store.QuestMissionKey
+	MissionIds []int32
 }
 
 func LoadHiddenStoryRequirements() HiddenStoryRequirements {
@@ -47,7 +45,6 @@ func LoadHiddenStoryRequirements() HiddenStoryRequirements {
 	}
 
 	missionSet := make(map[int32]struct{})
-	questMissionSet := make(map[store.QuestMissionKey]struct{})
 	seen := make(map[int32]bool)
 
 	var resolve func(conditionId int32, depth int)
@@ -72,15 +69,6 @@ func LoadHiddenStoryRequirements() HiddenStoryRequirements {
 			if v, ok := group[defaultGroupIndex]; ok {
 				missionSet[int32(v)] = struct{}{}
 			}
-		case model.EvaluateConditionFunctionTypeQuestMissionClear:
-			questId, ok1 := group[1]
-			questMissionId, ok2 := group[2]
-			if ok1 && ok2 {
-				questMissionSet[store.QuestMissionKey{
-					QuestId:        int32(questId),
-					QuestMissionId: int32(questMissionId),
-				}] = struct{}{}
-			}
 		}
 	}
 
@@ -95,9 +83,6 @@ func LoadHiddenStoryRequirements() HiddenStoryRequirements {
 	for id := range missionSet {
 		req.MissionIds = append(req.MissionIds, id)
 	}
-	for key := range questMissionSet {
-		req.QuestMissions = append(req.QuestMissions, key)
-	}
-	log.Printf("hidden-story requirements: %d missions, %d quest-missions", len(req.MissionIds), len(req.QuestMissions))
+	log.Printf("hidden-story requirements: %d missions", len(req.MissionIds))
 	return req
 }
