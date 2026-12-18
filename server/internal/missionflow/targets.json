@@ -21725,6 +21725,136 @@
    ],
    "rule": "generic_dungeon"
   },
+  "1:101040301": {
+   "domain": "quest",
+   "ids": [
+    10004
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1008
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101040401": {
+   "domain": "quest",
+   "ids": [
+    10014
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1009
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101040501": {
+   "domain": "quest",
+   "ids": [
+    10024
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1007
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101040601": {
+   "domain": "quest",
+   "ids": [
+    10034
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1015
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101040801": {
+   "domain": "quest",
+   "ids": [
+    10044
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1006
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101040901": {
+   "domain": "quest",
+   "ids": [
+    10064
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1011
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101041001": {
+   "domain": "quest",
+   "ids": [
+    10074
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1012
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101041301": {
+   "domain": "quest",
+   "ids": [
+    20001
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1008
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101041401": {
+   "domain": "quest",
+   "ids": [
+    20002
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1009
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
+  "1:101041501": {
+   "domain": "quest",
+   "ids": [
+    20003
+   ],
+   "all": {
+    "domain": "loadoutCharacter",
+    "ids": [
+     1007
+    ]
+   },
+   "rule": "quest_with_all_characters"
+  },
   "1:101120401": {
    "domain": "quest",
    "ids": [
@@ -24664,6 +24794,76 @@
   "1010216": {
    "kind": "questFamily",
    "family": "daily"
+  },
+  "1010403": {
+   "kind": "questWithCharacters",
+   "questId": 10004,
+   "characterIds": [
+    1008
+   ]
+  },
+  "1010404": {
+   "kind": "questWithCharacters",
+   "questId": 10014,
+   "characterIds": [
+    1009
+   ]
+  },
+  "1010405": {
+   "kind": "questWithCharacters",
+   "questId": 10024,
+   "characterIds": [
+    1007
+   ]
+  },
+  "1010406": {
+   "kind": "questWithCharacters",
+   "questId": 10034,
+   "characterIds": [
+    1015
+   ]
+  },
+  "1010408": {
+   "kind": "questWithCharacters",
+   "questId": 10044,
+   "characterIds": [
+    1006
+   ]
+  },
+  "1010409": {
+   "kind": "questWithCharacters",
+   "questId": 10064,
+   "characterIds": [
+    1011
+   ]
+  },
+  "1010410": {
+   "kind": "questWithCharacters",
+   "questId": 10074,
+   "characterIds": [
+    1012
+   ]
+  },
+  "1010413": {
+   "kind": "questWithCharacters",
+   "questId": 20001,
+   "characterIds": [
+    1008
+   ]
+  },
+  "1010414": {
+   "kind": "questWithCharacters",
+   "questId": 20002,
+   "characterIds": [
+    1009
+   ]
+  },
+  "1010415": {
+   "kind": "questWithCharacters",
+   "questId": 20003,
+   "characterIds": [
+    1007
+   ]
   }
  },
  "hidden": {
@@ -24687,16 +24887,6 @@
   "unresolved_target": [
    27101,
    900925,
-   1010403,
-   1010404,
-   1010405,
-   1010406,
-   1010408,
-   1010409,
-   1010410,
-   1010413,
-   1010414,
-   1010415,
    1011206
   ]
  }
