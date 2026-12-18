@@ -665,10 +665,10 @@ func loadMapTables(l *userLoader, u *store.UserState) {
 		u.Gacha.ConvertedGachaMedal.ConvertedMedalPossession = append(u.Gacha.ConvertedGachaMedal.ConvertedMedalPossession, v)
 	})
 
-	l.rows("user_gacha_banners", `SELECT gacha_id, medal_count, step_number, loop_count, draw_count, box_number
+	l.rows("user_gacha_banners", `SELECT gacha_id, medal_count, step_number, loop_count, draw_count, box_number, last_draw_datetime
 		FROM user_gacha_banners WHERE user_id=?`, func(rows *rowScan) {
 		var v store.GachaBannerState
-		rows.Scan(&v.GachaId, &v.MedalCount, &v.StepNumber, &v.LoopCount, &v.DrawCount, &v.BoxNumber)
+		rows.Scan(&v.GachaId, &v.MedalCount, &v.StepNumber, &v.LoopCount, &v.DrawCount, &v.BoxNumber, &v.LastDrawDatetime)
 		v.BoxDrewCounts = make(map[int32]int32)
 		u.Gacha.BannerStates[v.GachaId] = v
 	})

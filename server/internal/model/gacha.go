@@ -57,7 +57,7 @@ const (
 )
 
 func IsMaterialBanner(labelType int32) bool {
-	return labelType == GachaLabelChapter || labelType == GachaLabelRecycle || labelType == GachaLabelPortalCage
+	return labelType == GachaLabelChapter || labelType == GachaLabelRecycle
 }
 
 const MomBannerDomainGacha int32 = 1
@@ -101,6 +101,13 @@ type DupExchangeEntry struct {
 }
 
 const DefaultDailyDrawLimit int32 = 5
+
+const (
+	DailyGachaBannerAssetName       = "daily_1"
+	DailyGachaDrawCount       int32 = 5
+	DailyGachaFunctionIndexId int32 = 1
+	DailyGachaFunctionPhaseId int32 = 2
+)
 
 const (
 	BoxPoolMaxItems    int   = 50

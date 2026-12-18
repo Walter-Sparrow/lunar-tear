@@ -428,13 +428,18 @@ func gachaActiveAt(entry store.GachaCatalogEntry, nowMillis int64) bool {
 }
 
 func toProtoGacha(entry store.GachaCatalogEntry, bs *store.GachaBannerState) *pb.Gacha {
+	nextAutoReset := entry.NextAutoResetDatetime
+	if entry.GachaAutoResetType == model.GachaAutoResetDaily {
+		nextAutoReset = gametime.StartOfDayMillis() + (24 * time.Hour).Milliseconds()
+	}
+
 	g := &pb.Gacha{
 		GachaId:                    entry.GachaId,
 		GachaLabelType:             entry.GachaLabelType,
 		GachaModeType:              entry.GachaModeType,
 		GachaAutoResetType:         entry.GachaAutoResetType,
 		GachaAutoResetPeriod:       entry.GachaAutoResetPeriod,
-		NextAutoResetDatetime:      safeTimestamp(entry.NextAutoResetDatetime),
+		NextAutoResetDatetime:      safeTimestamp(nextAutoReset),
 		GachaUnlockCondition:       []*pb.GachaUnlockCondition{{GachaUnlockConditionType: model.GachaUnlockNone, ConditionValue: 0}},
 		IsUserGachaUnlock:          entry.IsUserGachaUnlock,
 		StartDatetime:              safeTimestamp(entry.StartDatetime),
@@ -535,6 +540,12 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
 			limitExec = 999
 		}
 
+		var userExec int32
+		if entry.GachaAutoResetType == model.GachaAutoResetDaily && bs != nil && bs.LastDrawDatetime >= gametime.StartOfDayMillis() {
+			userExec = limitExec
+			isEnabled = false
+		}
+
 		phases = append(phases, &pb.GachaPricePhase{
 			GachaPricePhaseId: p.PhaseId,
 			IsEnabled:         isEnabled,
@@ -545,6 +556,7 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
 			RegularPrice:      p.RegularPrice,
 			DrawCount:         p.DrawCount,
 			LimitExecCount:    limitExec,
+			UserExecCount:     userExec,
 			EachMaxExecCount:  p.DrawCount,
 			GachaBonus:        bonuses,
 			GachaOddsFixedRarity: &pb.GachaOddsFixedRarity{

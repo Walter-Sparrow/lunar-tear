@@ -66,6 +66,11 @@ func (h *GachaHandler) HandleDraw(
 		return nil, fmt.Errorf("invalid execCount %d for phase %d", execCount, phase.PhaseId)
 	}
 
+	bs := user.Gacha.BannerStates[entry.GachaId]
+	if entry.GachaAutoResetType == model.GachaAutoResetDaily && bs.LastDrawDatetime >= gametime.StartOfDayMillis() {
+		return nil, fmt.Errorf("gacha %d was already drawn today", entry.GachaId)
+	}
+
 	totalCost, costFits := gameutil.MulInt32(phase.Price, execCount)
 	totalDraws, drawsFit := gameutil.MulInt32(phase.DrawCount, execCount)
 	if !costFits || !drawsFit {
@@ -81,8 +86,8 @@ func (h *GachaHandler) HandleDraw(
 	drawCount := int(totalDraws)
 	nowMillis := gametime.NowMillis()
 
-	bs := user.Gacha.BannerStates[entry.GachaId]
 	bs.GachaId = entry.GachaId
+	bs.LastDrawDatetime = nowMillis
 
 	var items []DrawnItem
 

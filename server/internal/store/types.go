@@ -1229,6 +1229,8 @@ type GachaBannerState struct {
 	DrawCount     int32
 	BoxDrewCounts map[int32]int32
 	BoxNumber     int32
+
+	LastDrawDatetime int64
 }
 
 type GachaCatalogEntry struct {

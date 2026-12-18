@@ -236,6 +236,7 @@ type PortalCageAccessPointType int32
 
 const (
 	PortalCageAccessPointTypeDailyQuest PortalCageAccessPointType = 3
+	PortalCageAccessPointTypeDailyGacha PortalCageAccessPointType = 5
 )
 
 type PortalCageGatePosition int32
