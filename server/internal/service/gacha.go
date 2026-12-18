@@ -264,6 +264,8 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 			}
 		}
 
+		// The client reads the medal bonus of every result; without one its result screen never opens.
+		oddsItem.MedalBonus = &pb.GachaBonus{}
 		if drawResult.MedalBonus > 0 && entry.MedalConsumableItemId != 0 {
 			oddsItem.MedalBonus = &pb.GachaBonus{
 				PossessionType: int32(model.PossessionTypeConsumableItem),
