@@ -22809,6 +22809,12 @@
    "autoResetType": 2,
    "rule": "gacha_daily_reset"
   },
+  "18:101120601": {
+   "domain": "gacha",
+   "ids": [],
+   "labelType": 3,
+   "rule": "gacha_chapter_label"
+  },
   "21:2": {
    "domain": "shop",
    "ids": [
@@ -24886,8 +24892,7 @@
   ],
   "unresolved_target": [
    27101,
-   900925,
-   1011206
+   900925
   ]
  }
 }
