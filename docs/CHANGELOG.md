@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-19
+
+### Working
+
+- Missions — daily, challenge, special, collection and packs
+- Monthly Pass
+- Anecdotes (panel missions)
+- Daily Summons
+- Daily quest group completion reward
+- Fruit pickup in the home hall
+- Quest Skip All
+- `mission-report` CLI tool
+- Scripts repo: Anecdote web assets builder (`anecdotes/build_web_assets.py`)
+- Scripts repo: master data patch replays the calendar mission campaigns
+
+### Fixed
+
+- Quest, hidden-story and invisible quest missions — judged by their conditions instead of cleared for everyone
+- Hidden-story and lost-archive markers showing before their quest
+- Quest skip not using recovery items
+- Rental-deck quest detection
+- Quest rows after a menu replay
+
 ## 2026-05-16
 
 ### Working
