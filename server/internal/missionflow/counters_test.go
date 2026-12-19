@@ -980,3 +980,38 @@ func TestCountQuestClearsWithAllCharacters(t *testing.T) {
 		}
 	})
 }
+
+func TestCountQuestClearsWithoutTutorials(t *testing.T) {
+	neverLost := &target{
+		Domain:        model.MissionTargetDomainQuest,
+		Ids:           []int32{1},
+		Rule:          model.MissionTargetRuleQuestWithoutTutorials,
+		TutorialTypes: []model.TutorialType{model.TutorialTypeLoseFirst, model.TutorialTypeLoseFirstAfterChapter},
+	}
+
+	tests := []struct {
+		name   string
+		played []model.TutorialType
+		want   int32
+	}{
+		{"no tutorial played", nil, 1},
+		{"an unrelated tutorial played", []model.TutorialType{model.TutorialTypeGameStart}, 1},
+		{"the first loss tutorial played", []model.TutorialType{model.TutorialTypeLoseFirst}, 0},
+		{"the later first loss tutorial played", []model.TutorialType{model.TutorialTypeLoseFirstAfterChapter}, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			after := loadoutUser(map[int32]int32{1: 1}, nil)
+			after.Tutorials = map[int32]store.TutorialProgressState{}
+			for _, tutorialType := range tt.played {
+				after.Tutorials[int32(tutorialType)] = store.TutorialProgressState{TutorialType: int32(tutorialType)}
+			}
+
+			view := newUpdateView(loadoutUser(map[int32]int32{1: 0}, nil), after, &Catalog{}, 0)
+			if got := countQuestClears(view, neverLost); got != tt.want {
+				t.Fatalf("count = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

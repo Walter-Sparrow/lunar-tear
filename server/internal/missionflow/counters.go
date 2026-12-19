@@ -32,6 +32,9 @@ func countQuestClears(v *updateView, t *target) int32 {
 	if t.hasRule(model.MissionTargetRuleQuestWithAllCharacters) {
 		return v.countClearsOfDecks(t, func(deckNumber int32) bool { return v.deckHoldsAllCharacters(deckNumber, t.All) })
 	}
+	if t.hasRule(model.MissionTargetRuleQuestWithoutTutorials) && v.playedAnyTutorial(t.TutorialTypes) {
+		return 0
+	}
 
 	var total int32
 	for questId, quest := range v.user.Quests {
@@ -41,6 +44,16 @@ func countQuestClears(v *updateView, t *target) int32 {
 	}
 
 	return total
+}
+
+func (v *updateView) playedAnyTutorial(tutorialTypes []model.TutorialType) bool {
+	for _, tutorialType := range tutorialTypes {
+		if _, played := v.user.Tutorials[int32(tutorialType)]; played {
+			return true
+		}
+	}
+
+	return false
 }
 
 func countQuestClearsWithoutSkip(v *updateView, t *target) int32 {

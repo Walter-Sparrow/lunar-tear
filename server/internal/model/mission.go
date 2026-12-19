@@ -115,6 +115,7 @@ const (
 	MissionTargetRuleQuestWithOnlyLoadout    MissionTargetRule = "quest_with_only_loadout"
 	MissionTargetRuleBossScoreWithLoadout    MissionTargetRule = "boss_score_with_loadout"
 	MissionTargetRuleQuestWithAllCharacters  MissionTargetRule = "quest_with_all_characters"
+	MissionTargetRuleQuestWithoutTutorials   MissionTargetRule = "quest_without_tutorials"
 )
 
 type MissionUnlockConditionType int32

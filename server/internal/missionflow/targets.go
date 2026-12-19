@@ -21,6 +21,7 @@ type target struct {
 	LabelType     int32                     `json:"labelType"`
 	AutoResetType model.AutoResetType       `json:"autoResetType"`
 	Words         []string                  `json:"words"`
+	TutorialTypes []model.TutorialType      `json:"tutorialTypes"`
 	Rule          model.MissionTargetRule   `json:"rule"`
 	Loadout       *target                   `json:"loadout"`
 	Only          *target                   `json:"only"`

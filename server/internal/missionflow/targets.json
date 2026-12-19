@@ -22797,6 +22797,13 @@
    ],
    "rule": "costume_ascend"
   },
+  "18:600": {
+   "domain": "gacha",
+   "ids": [
+    552001
+   ],
+   "rule": "gacha_banner_title"
+  },
   "18:100001": {
    "domain": "gacha",
    "ids": [],
@@ -22808,6 +22815,13 @@
    "ids": [],
    "autoResetType": 2,
    "rule": "gacha_daily_reset"
+  },
+  "18:900002": {
+   "domain": "gacha",
+   "ids": [
+    9000068
+   ],
+   "rule": "gacha_banner_title"
   },
   "18:101120601": {
    "domain": "gacha",
@@ -24220,6 +24234,17 @@
   }
  },
  "details": {
+  "460002": {
+   "domain": "quest",
+   "ids": [
+    41
+   ],
+   "tutorialTypes": [
+    44,
+    57
+   ],
+   "rule": "quest_without_tutorials"
+  },
   "500013": {
    "domain": "quest",
    "ids": [
@@ -24884,15 +24909,6 @@
    9319,
    9320,
    9321
-  ],
-  "unresolved_detail": [
-   460002,
-   460003,
-   460004
-  ],
-  "unresolved_target": [
-   27101,
-   900925
   ]
  }
 }
