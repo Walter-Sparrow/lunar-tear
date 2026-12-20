@@ -5,6 +5,7 @@ PROTO_USED = proto/banner.proto proto/battle.proto proto/bighunt.proto proto/cag
 
 PROTOC ?= protoc
 GOOSE ?= goose
+PYTHON ?= python3
 
 EXE =
 ifeq ($(OS),Windows_NT)
@@ -54,6 +55,9 @@ migrate:
 restore:
 	go run ./cmd/wizard-restore
 
+anecdote-assets:
+	$(PYTHON) ../scripts/anecdotes/build_web_assets.py --assets-dir assets
+
 import:
 ifndef SNAPSHOT
 	$(error SNAPSHOT is required, e.g. make import SNAPSHOT=snapshots/scene_1.json UUID=...)
@@ -63,4 +67,4 @@ ifndef UUID
 endif
 	go run ./cmd/import-snapshot --snapshot $(SNAPSHOT) --uuid $(UUID)
 
-.PHONY: proto build build-cdn build-auth build-import build-claim-account build-register-account build-dev build-all clean dev migrate restore import
+.PHONY: proto build build-cdn build-auth build-import build-claim-account build-register-account build-dev build-all clean dev migrate restore anecdote-assets import

@@ -78,6 +78,7 @@ func main() {
 
 	if !*setupOnly {
 		validateAssets()
+		checkAnecdoteAssets()
 		if sourceMode {
 			validateTools()
 			validateProtocIncludes()
@@ -230,6 +231,26 @@ func validateAssets() {
 
 	fmt.Fprintln(os.Stderr, b.String())
 	os.Exit(1)
+}
+
+const anecdoteAssetsMarker = "assets/web/panelmission/texts/en.json"
+
+func checkAnecdoteAssets() {
+	if _, err := os.Stat(anecdoteAssetsMarker); err == nil {
+		return
+	}
+
+	warnStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("11"))
+	dimStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	hlStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
+
+	var b strings.Builder
+	b.WriteString(warnStyle.Render("  The Anecdote page assets are missing; the rest of the game is not affected."))
+	b.WriteString("\n")
+	b.WriteString(dimStyle.Render("  Place the ") + hlStyle.Render("web/panelmission") + dimStyle.Render(" folder under server/assets/."))
+	b.WriteString("\n")
+
+	fmt.Fprintln(os.Stderr, b.String())
 }
 
 type toolReq struct {

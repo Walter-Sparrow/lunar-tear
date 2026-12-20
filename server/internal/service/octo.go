@@ -49,6 +49,32 @@ const informationPage = `<!DOCTYPE html>
 </body>
 </html>`
 
+const panelMissionUnbuiltPage = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anecdote</title>
+<style>
+  body { margin:0; padding:48px 20px; font-family:"Noto Sans",sans-serif;
+         background:#0a0a0f; color:#d4cfc6; text-align:center; }
+  h1   { font-size:1.3em; letter-spacing:.15em; color:#e8e0d0; margin-bottom:6px; }
+  .sep { width:60px; border:none; border-top:1px solid #333; margin:24px auto; }
+  p    { font-size:.85em; line-height:1.6; color:#999; max-width:420px; margin:0 auto 12px; }
+  code { color:#d4cfc6; }
+  a    { display:inline-block; margin-top:20px; padding:8px 36px; border:1px solid #555;
+         color:#e8e0d0; text-decoration:none; letter-spacing:.1em; }
+</style>
+</head>
+<body>
+  <h1>ANECDOTE</h1>
+  <hr class="sep">
+  <p>The Anecdote pages are not set up on this server yet.</p>
+  <p>Server owner: place the <code>web/panelmission</code> folder under <code>assets/</code>, then open this page again.</p>
+  <a href="uniwebview://close?close=1">Close</a>
+</body>
+</html>`
+
 // resourcesURLOriginal is the base URL embedded in list.bin; must be replaced with same-length (43 bytes) when rewriting.
 const resourcesURLOriginal = "https://resources.app.nierreincarnation.com"
 
@@ -132,6 +158,16 @@ func fileMD5Hex(path string, info os.FileInfo) (string, error) {
 	return sum, nil
 }
 
+func panelMissionAssetsDir(baseDir string) string {
+	return filepath.Join(baseDir, "assets", "web", "panelmission")
+}
+
+func PanelMissionAssetsBuilt(baseDir string) bool {
+	_, err := os.Stat(filepath.Join(panelMissionAssetsDir(baseDir), "texts", "en.json"))
+
+	return err == nil
+}
+
 func NewOctoHTTPServer(resourcesBaseURL, baseDir string, gameWebURL *url.URL) *OctoHTTPServer {
 	panelMissionFS, err := fs.Sub(web.PanelMission, "panelmission")
 	if err != nil {
@@ -147,6 +183,10 @@ func NewOctoHTTPServer(resourcesBaseURL, baseDir string, gameWebURL *url.URL) *O
 		gameWebProxy:     httputil.NewSingleHostReverseProxy(gameWebURL),
 		panelMissionFS:   panelMissionFS,
 	}
+	if !PanelMissionAssetsBuilt(baseDir) {
+		log.Printf("[Octo] Anecdote page assets are missing (%s): place the web/panelmission folder under assets/", panelMissionAssetsDir(baseDir))
+	}
+
 	s.resolver.Prewarm("0", platformAndroid)
 	s.resolver.Prewarm("0", platformIOS)
 	s.resolver.Prewarm("0", "")
@@ -481,12 +521,19 @@ func (s *OctoHTTPServer) handleWebAPI(w http.ResponseWriter, r *http.Request, pa
 	}
 
 	if strings.HasPrefix(path, "/web/panelmission-assets/") {
-		root := http.Dir(filepath.Join(s.BaseDir, "assets", "web", "panelmission"))
+		root := http.Dir(panelMissionAssetsDir(s.BaseDir))
 		http.StripPrefix("/web/panelmission-assets/", http.FileServer(root)).ServeHTTP(w, r)
 		return
 	}
 
 	if strings.Contains(path, "/panelmission/") {
+		if !PanelMissionAssetsBuilt(s.BaseDir) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(200)
+			w.Write([]byte(panelMissionUnbuiltPage))
+			return
+		}
+
 		http.ServeFileFS(w, r, s.panelMissionFS, "index.html")
 		return
 	}
