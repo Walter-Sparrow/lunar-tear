@@ -582,17 +582,20 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 			return
 		}
 
-		remaining := config.WeaponLimitBreakAvailableCount - weapon.LimitBreakCount
-
 		cost := newUpgradeCost()
+		if len(req.Materials) != 1 {
+			rejected = true
+			return
+		}
+		accepted := catalog.LimitBreakMaterials(wm, weapon.LimitBreakCount)
 		totalMaterialCount := int32(0)
 		for materialId, count := range req.Materials {
-			if count < 0 || count > remaining-totalMaterialCount {
+			if count < 1 || count != accepted[materialId] {
 				rejected = true
 				return
 			}
 			cost.addMaterial(materialId, count)
-			totalMaterialCount += count
+			totalMaterialCount = count
 		}
 		if costFunc, ok := catalog.LimitBreakCostByMaterialByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && totalMaterialCount > 0 {
 			cost.gold = costFunc.Evaluate(totalMaterialCount)
@@ -605,7 +608,7 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 		cost.pay(user, config.ConsumableItemIdForGold)
 		log.Printf("[WeaponService] LimitBreakByMaterial: gold cost=%d", cost.gold)
 
-		weapon.LimitBreakCount += totalMaterialCount
+		weapon.LimitBreakCount++
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
 
@@ -659,26 +662,32 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 
 		remaining := config.WeaponLimitBreakAvailableCount - weapon.LimitBreakCount
 
-		var consumed []string
+		if len(req.MaterialUserWeaponUuids) == 0 {
+			rejected = true
+			return
+		}
+		seedId := catalog.SeedWeaponId(weapon.WeaponId)
 		seen := map[string]bool{}
 		for _, uuid := range req.MaterialUserWeaponUuids {
-			if int32(len(consumed)) >= remaining {
-				break
-			}
-			if uuid == req.UserWeaponUuid {
+			if uuid == req.UserWeaponUuid || seen[uuid] {
 				rejected = true
 				return
 			}
 
-			if _, ok := user.Weapons[uuid]; !ok || seen[uuid] {
-				log.Printf("[WeaponService] LimitBreakByWeapon: material weapon uuid=%s not found, skipping", uuid)
-				continue
+			material, ok := user.Weapons[uuid]
+			if !ok || catalog.SeedWeaponId(material.WeaponId) != seedId {
+				rejected = true
+				return
+			}
+			if _, ok := catalog.Weapons[material.WeaponId]; !ok {
+				rejected = true
+				return
 			}
 
 			seen[uuid] = true
-			consumed = append(consumed, uuid)
 		}
 
+		consumed := req.MaterialUserWeaponUuids[:min(len(req.MaterialUserWeaponUuids), int(remaining))]
 		consumedCount := int32(len(consumed))
 		cost := newUpgradeCost()
 		if costFunc, ok := catalog.LimitBreakCostByWeaponByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && consumedCount > 0 {
