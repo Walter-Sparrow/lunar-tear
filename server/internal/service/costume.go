@@ -145,20 +145,12 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
 			return
 		}
 
-		cost := newUpgradeCost()
-		required := map[int32]int32{}
-		for _, mat := range catalog.AwakenStepMaterials(costume.CostumeId, nextStep) {
-			required[mat.MaterialId] += mat.Count
-			cost.addMaterial(mat.MaterialId, mat.Count)
-		}
-		cost.gold = catalog.AwakenGold(costume.CostumeId)
-		if !matchesRequiredMaterials(req.Materials, required) || !cost.affordable(user, config.ConsumableItemIdForGold) {
+		gold := catalog.AwakenGold(costume.CostumeId)
+		if !payCostumeAwakenCost(user, req.Materials, catalog.AwakenStepMaterials(costume.CostumeId, nextStep), config.ConsumableItemIdForGold, gold) {
 			rejected = true
 			return
 		}
-
-		cost.pay(user, config.ConsumableItemIdForGold)
-		log.Printf("[CostumeService] Awaken: gold cost=%d", cost.gold)
+		log.Printf("[CostumeService] Awaken: gold cost=%d", gold)
 
 		costume.AwakenCount = nextStep
 		costume.LatestVersion = nowMillis
@@ -564,18 +556,24 @@ func (s *CostumeServiceServer) RegisterLevelBonusConfirmed(ctx context.Context, 
 	return &pb.RegisterLevelBonusConfirmedResponse{}, nil
 }
 
-func matchesRequiredMaterials(requested, required map[int32]int32) bool {
-	for materialId, count := range requested {
-		if count != required[materialId] {
-			return false
+func payCostumeAwakenCost(user *store.UserState, requested map[int32]int32, allowed []masterdata.EntityMCostumeAwakenMaterialGroup, goldId, gold int32) bool {
+	if len(requested) != 1 {
+		return false
+	}
+
+	// Each master material row is an alternative for the current awakening step.
+	for _, mat := range allowed {
+		if count := requested[mat.MaterialId]; count > 0 && count == mat.Count {
+			cost := newUpgradeCost()
+			cost.addMaterial(mat.MaterialId, mat.Count)
+			cost.gold = gold
+			if !cost.affordable(user, goldId) {
+				return false
+			}
+			cost.pay(user, goldId)
+			return true
 		}
 	}
 
-	for materialId, count := range required {
-		if requested[materialId] != count {
-			return false
-		}
-	}
-
-	return true
+	return false
 }
