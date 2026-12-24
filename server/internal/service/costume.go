@@ -288,21 +288,22 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 			return
 		}
 
+		if len(req.Materials) != 1 {
+			rejected = true
+			return
+		}
 		cost := newUpgradeCost()
-		accepted, requiredCount := catalog.LimitBreakMaterials(cm)
-		totalMaterialCount := int32(0)
 		for materialId, count := range req.Materials {
-			if count < 1 || !accepted[materialId] {
+			if !catalog.MatchesLimitBreakMaterial(cm, materialId, count) {
 				rejected = true
 				return
 			}
 			cost.addMaterial(materialId, count)
-			totalMaterialCount += count
+			if costFunc, ok := catalog.LimitBreakCostByRarity[cm.RarityType]; ok {
+				cost.gold = costFunc.Evaluate(count)
+			}
 		}
-		if costFunc, ok := catalog.LimitBreakCostByRarity[cm.RarityType]; ok && totalMaterialCount > 0 {
-			cost.gold = costFunc.Evaluate(totalMaterialCount)
-		}
-		if totalMaterialCount != requiredCount || !cost.affordable(user, config.ConsumableItemIdForGold) {
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
 			rejected = true
 			return
 		}

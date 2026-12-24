@@ -314,19 +314,23 @@ func (c *CostumeCatalog) AwakenGold(costumeId int32) int32 {
 	return c.AwakenPriceByGroup[awakenRow.CostumeAwakenPriceGroupId]
 }
 
-// An ascension takes the costume's own pieces, the rarity's generic pieces, or a mix of both.
-func (c *CostumeCatalog) LimitBreakMaterials(costume EntityMCostume) (accepted map[int32]bool, count int32) {
-	accepted = map[int32]bool{}
+// An ascension takes the required count from one specific or generic material option.
+func (c *CostumeCatalog) MatchesLimitBreakMaterial(costume EntityMCostume, materialId, count int32) bool {
+	if count < 1 {
+		return false
+	}
 	for _, row := range c.LimitBreakMaterialsByRarityGroup[c.LimitBreakRarityGroupByRarity[costume.RarityType]] {
-		accepted[row.MaterialId] = true
-		count = row.Count
+		if row.MaterialId == materialId && row.Count == count {
+			return true
+		}
 	}
 	for _, row := range c.LimitBreakMaterialsByGroup[costume.CostumeLimitBreakMaterialGroupId] {
-		accepted[row.MaterialId] = true
-		count = row.Count
+		if row.MaterialId == materialId && row.Count == count {
+			return true
+		}
 	}
 
-	return accepted, count
+	return false
 }
 
 func (c *CostumeCatalog) ApplyAwakenEffect(user *store.UserState, costumeUuid string, costumeId, step int32, nowMillis int64) {
