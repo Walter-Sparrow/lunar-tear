@@ -87,6 +87,10 @@ func buildCatalogs() (*Catalogs, error) {
 		return nil, fmt.Errorf("enrich dup exchange: %w", err)
 	}
 	log.Printf("dup exchange loaded: %d entries (%d derived from limit-break materials)", len(dupExchange), dupAdded)
+	companionDupExchange, err := masterdata.LoadCompanionDupExchange()
+	if err != nil {
+		return nil, fmt.Errorf("load companion dup exchange: %w", err)
+	}
 
 	gachaHandler := gacha.NewGachaHandler(gachaPool, gameConfig, questHandler.Granter, medalInfo, dupExchange)
 
@@ -250,5 +254,7 @@ func buildCatalogs() (*Catalogs, error) {
 		PortalCageFruit:     portalCageFruit,
 		QuestHandler:        questHandler,
 		GachaHandler:        gachaHandler,
+
+		CompanionDupExchange: companionDupExchange,
 	}, nil
 }

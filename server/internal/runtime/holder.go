@@ -67,6 +67,8 @@ type Catalogs struct {
 	UserdataRefs *userdata.MasterRefs
 	QuestHandler *questflow.QuestHandler
 	GachaHandler *gacha.GachaHandler
+
+	CompanionDupExchange map[int32][]model.DupExchangeEntry
 }
 
 type Holder struct {

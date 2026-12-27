@@ -319,6 +319,11 @@ func grantShopContents(cat *runtime.Catalogs, user *store.UserState, shopItemId,
 	for _, content := range cat.Shop.Contents[shopItemId] {
 		possessionType := model.PossessionType(content.PossessionType)
 		total := content.Count * qty
+		switch possessionType {
+		case model.PossessionTypeCostume, model.PossessionTypeCompanion, model.PossessionTypeCompanionEnhanced:
+			grantShopContentWithDuplicateExchange(cat, user, possessionType, content.PossessionId, total, nowMillis)
+			continue
+		}
 		if !hasText || !isCountedEquipment(possessionType) {
 			granter.GrantFull(user, possessionType, content.PossessionId, total, nowMillis)
 			continue
@@ -347,6 +352,56 @@ func grantShopContents(cat *runtime.Catalogs, user *store.UserState, shopItemId,
 	}
 
 	return overflowed
+}
+
+func grantShopContentWithDuplicateExchange(cat *runtime.Catalogs, user *store.UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) {
+	if count <= 0 {
+		return
+	}
+
+	granter := cat.QuestHandler.Granter
+	if granter.GrantFull(user, possessionType, possessionId, count, nowMillis) {
+		count--
+	}
+	if count == 0 {
+		return
+	}
+
+	var rewards []model.DupExchangeEntry
+	switch possessionType {
+	case model.PossessionTypeCostume:
+		rewards = cat.DupExchange[possessionId]
+	case model.PossessionTypeCompanion:
+		rewards = cat.CompanionDupExchange[possessionId]
+	case model.PossessionTypeCompanionEnhanced:
+		companionId := possessionId
+		if template, ok := granter.CompanionEnhancedById[possessionId]; ok {
+			companionId = template.CompanionId
+		}
+		rewards = cat.CompanionDupExchange[companionId]
+	}
+
+	for _, reward := range rewards {
+		possessionType := model.PossessionType(reward.PossessionType)
+		var balance int32
+		switch possessionType {
+		case model.PossessionTypeMaterial:
+			balance = user.Materials[reward.PossessionId]
+		case model.PossessionTypeConsumableItem:
+			balance = user.ConsumableItems[reward.PossessionId]
+		case model.PossessionTypeImportantItem:
+			balance = user.ImportantItems[reward.PossessionId]
+		case model.PossessionTypePaidGem:
+			balance = user.Gem.PaidGem
+		case model.PossessionTypeFreeGem:
+			balance = user.Gem.FreeGem
+		}
+
+		amount := min(int64(reward.Count)*int64(count), math.MaxInt32-int64(balance), math.MaxInt32)
+		if amount > 0 {
+			store.GrantPossession(user, possessionType, reward.PossessionId, int32(amount))
+		}
+	}
 }
 
 func shopOverflowGiftText(groupType int32) (model.GiftTextId, bool) {
